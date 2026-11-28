@@ -100,7 +100,7 @@ class ChatSessionStore(
                 responseTokens = message.responseTokens,
                 responseDurationSeconds = message.responseDurationSeconds,
                 timestamp = message.timestamp,
-                imagePath = imagePath
+                imagePath = imagePath ?: message.attachmentPath ?: message.imagePath
             )
         )
     }
@@ -130,10 +130,13 @@ class ChatSessionStore(
     suspend fun loadSessionMessages(sessionId: String): List<Message>? {
         val entities = chatRepository?.getMessages(sessionId) ?: return null
         return entities.map { entity ->
-            val imageUri = entity.imagePath?.let { path ->
-                val file = File(path)
+            val path = entity.imagePath
+            val isZip = path != null && path.lowercase().endsWith(".zip")
+            val imageUri = if (!isZip) path?.let { p ->
+                val file = File(p)
                 if (file.exists()) imageStore.imageContentUri(file) else null
-            }
+            } else null
+            val zipFile = if (isZip) path?.let { File(it) }?.takeIf { it.exists() } else null
             Message(
                 author = entity.author,
                 content = entity.content,
@@ -143,7 +146,9 @@ class ChatSessionStore(
                 responseDurationSeconds = entity.responseDurationSeconds,
                 timestamp = entity.timestamp,
                 imageUri = imageUri,
-                imagePath = entity.imagePath?.takeIf { imageUri != null },
+                imagePath = path?.takeIf { imageUri != null },
+                attachmentPath = zipFile?.absolutePath,
+                attachmentName = zipFile?.name,
             )
         }
     }

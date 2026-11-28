@@ -271,6 +271,9 @@ fun ChatItemBubble(
 
 
         if (showActions) {
+            message.attachmentPath?.let { ap ->
+                AttachmentChip(path = ap, name = message.attachmentName)
+            }
             if (message.responseTokens + message.thinkingTokens > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -875,5 +878,30 @@ private fun ThinkingIndicator() {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.outline,
         fontStyle = FontStyle.Italic
+    )
+}
+
+@Composable
+private fun AttachmentChip(path: String, name: String?, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val label = name ?: File(path).name
+    androidx.compose.material3.AssistChip(
+        onClick = {
+            val file = File(path)
+            if (!file.exists()) return@AssistChip
+            val uri = try {
+                FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            } catch (_: Throwable) {
+                Uri.fromFile(file)
+            }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, label))
+        },
+        label = { Text("📦 " + label) },
+        modifier = modifier,
     )
 }

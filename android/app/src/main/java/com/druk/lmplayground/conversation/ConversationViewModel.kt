@@ -381,8 +381,11 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             // reload-from-DB matches what the user saw on screen.
             val assistantMessage = uiState.messages.lastOrNull()
             if (assistantMessage != null && assistantMessage.author == "Assistant") {
+                val lastUser = uiState.messages.lastOrNull { it.author.equals("User", true) }?.content
+                maybeAttachZipFromAssistant(sessionId, assistantMessage.id, lastUser)
+                val toSave = uiState.messages.lastOrNull() ?: assistantMessage
                 try {
-                    sessionStore.persistMessage(sessionId, assistantMessage)
+                    sessionStore.persistMessage(sessionId, toSave, toSave.attachmentPath ?: toSave.imagePath)
                     sessionStore.touchSessionTimestamp(sessionId)
                     persistConversationMetadata(sessionId)
                 } catch (_: Throwable) {
@@ -1963,6 +1966,23 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         sb.toString().trim()
     }
 
+
+    private fun maybeAttachZipFromAssistant(sessionId: String, messageId: Long, userText: String?) {
+        val last = uiState.messages.lastOrNull() ?: return
+        if (last.author != "Assistant") return
+        val files = AiZipExporter.extractFiles(last.content)
+        if (files.isEmpty()) return
+        val name = AiZipExporter.suggestZipName(userText, files.size)
+        val zip = AiZipExporter.packageToZip(app, last.content, preferredName = name) ?: return
+        Snapshot.withMutableSnapshot {
+            uiState.setLastMessageAttachment(zip.absolutePath, zip.name)
+        }
+        val updated = uiState.messages.lastOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try { sessionStore.persistMessage(sessionId, updated, updated.attachmentPath) } catch (_: Throwable) {}
+        }
+    }
+
     private suspend fun runOnlineChatTurn(
         userText: String,
         persistedImageFile: File? = null,
@@ -2025,6 +2045,7 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                     )
                     uiState.finalizeLastMessage()
                 }
+                maybeAttachZipFromAssistant(sessionId, messageId, userText)
                 val assistantMsg = uiState.messages.find { it.id == messageId }
                 if (assistantMsg != null) {
                     runCatching {

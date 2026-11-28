@@ -77,6 +77,12 @@ class ConversationUiState(
         )
     }
 
+    fun setLastMessageAttachment(path: String?, name: String?) {
+        if (_messages.isEmpty()) return
+        val message = _messages.last()
+        _messages[_messages.size - 1] = message.copy(attachmentPath = path, attachmentName = name)
+    }
+
     fun finalizeLastMessage() {
         if (_messages.isEmpty()) return
         val message = _messages.last()
@@ -157,6 +163,8 @@ data class Message(
     // Absolute path of the persisted copy behind [imageUri] (filesDir/
     // chat_images), so a re-send can reuse it and truncation can delete it.
     val imagePath: String? = null,
+    val attachmentPath: String? = null,
+    val attachmentName: String? = null,
     val thinkingDurationSeconds: Int = 0,
     val thinkingStartTimeMs: Long = 0,
     val thinkingTokens: Int = 0,
