@@ -89,7 +89,6 @@ fun ModelsScreen(
     recentSystemPrompts: List<SystemPromptEntity> = emptyList(),
     onActiveModelProfileUpdated: (() -> Unit)? = null,
     embeddingModel: ModelWithStatus? = null,
-    dictationModel: ModelWithStatus? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val screenTitle = when (mode) {
@@ -171,7 +170,6 @@ fun ModelsScreen(
             onSkipMigration = onSkipMigration,
             onCancelMigration = onCancelMigration,
             embeddingModel = embeddingModel,
-            dictationModel = dictationModel,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -217,7 +215,6 @@ fun ModelsContent(
     onActiveModelProfileUpdated: (() -> Unit)? = null,
     maxContentWidth: Dp = 960.dp,
     embeddingModel: ModelWithStatus? = null,
-    dictationModel: ModelWithStatus? = null,
 ) {
     var modelToDelete by remember { mutableStateOf<ModelInfo?>(null) }
     var downloadChoiceModel by remember { mutableStateOf<ModelInfo?>(null) }
@@ -266,8 +263,9 @@ fun ModelsContent(
     val embeddingDownloadProgress = embeddingModel?.let { downloadingModels[it.model.name] }
     val showEmbeddingRow = embeddingModel != null &&
         (embeddingModel.isDownloaded || embeddingDownloadProgress != null)
-    val showDictationRow = false
-val onAvailableDownload = remember(onDownloadModel, onDownloadMmproj) {
+
+
+    val onAvailableDownload = remember(onDownloadModel, onDownloadMmproj) {
         { mws: ModelWithStatus ->
             val model = mws.model
             when {
@@ -331,7 +329,7 @@ val onAvailableDownload = remember(onDownloadModel, onDownloadMmproj) {
                         )
                     }
 
-                    if (downloadedModels.isEmpty() && !showEmbeddingRow && !showDictationRow) {
+                    if (downloadedModels.isEmpty() && !showEmbeddingRow) {
                         item(key = "empty_downloaded", span = { GridItemSpan(maxLineSpan) }) {
                             Column(
                                 modifier = Modifier
@@ -407,7 +405,7 @@ val onAvailableDownload = remember(onDownloadModel, onDownloadMmproj) {
                             }
                         }
                     }
-}
+
                 }
 
                 if (showStoreSection) {
