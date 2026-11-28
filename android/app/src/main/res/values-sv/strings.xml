@@ -120,7 +120,7 @@
     <string name="faq_q14">Meddelar appen mig när ett svar är klart?</string>
     <string name="faq_a14">Ja. Medan appen är i bakgrunden följer en avisering modellens status — inläst, genererar, sedan svar klart — och låter dig kopiera eller dela svaret. Du kan även aktivera en kort slutförandeton i Inställningar → Ljud och haptik. Modellnedladdningar visar sin egen förloppsavisering med hastighet och beräknad återstående tid.</string>
     <string name="faq_q15">Skickar röstdikteringen min röst någonstans?</string>
-    <string name="faq_a15">Nej. Tryck på mikrofonen i meddelandefältet och prata – en taligenkänningsmodell gör om dina ord till text på telefonen medan du pratar, på 35 språk. Ljudet sparas aldrig och skickas ingenstans, så dikteringen fungerar helt offline. Modellen (718 MB) laddas ned en gång, första gången du använder mikrofonen.</string>
+    <string name="faq_a15">No. Microphone input uses the Android system speech recognizer. The app no longer downloads a separate offline ASR model.</string>
 
     <!-- Models Screen -->
     <string name="models">Modeller</string>
@@ -401,13 +401,8 @@
     <string name="dictation_start">Starta diktering</string>
     <string name="dictation_stop">Stoppa diktering</string>
     <string name="dictation_permission_denied">Tillåt mikrofonåtkomst för att diktera.</string>
-    <string name="dictation_record_failed">Det gick inte att starta inspelningen.</string>
-    <string name="dictation_failed">Det gick inte att transkribera inspelningen.</string>
-    <string name="dictation_storage_not_configured">Konfigurera en modellmapp först (Inställningar → Modeller).</string>
-    <string name="dictation_model_dialog_title">Aktivera röstdiktering</string>
-    <string name="dictation_model_dialog_message">För att prata i stället för att skriva behövs en taligenkänningsmodell, %1$s (%2$s), som laddas ned en gång och sparas på din enhet. Den fungerar offline, på 35 språk.</string>
-    <string name="dictation_model_downloading">Laddar ned dikteringsmodellen…</string>
-    <string name="edit_message">Redigera</string>
+<string name="dictation_failed">Det gick inte att transkribera inspelningen.</string>
+<string name="edit_message">Redigera</string>
     <string name="regenerate">Generera igen</string>
     <string name="branch_from_here">Förgrena till ny chatt</string>
     <string name="branch_title">%1$s (förgrening)</string>

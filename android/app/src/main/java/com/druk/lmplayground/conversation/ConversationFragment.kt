@@ -355,7 +355,6 @@ class ConversationFragment : Fragment() {
             val micOn by viewModel.dictation.micOn.observeAsState(false)
             val dictationTranscript by viewModel.dictation.transcript.observeAsState()
             val dictationError by viewModel.dictation.error.observeAsState()
-            val dictationModelReady by viewModel.dictation.isModelReady.observeAsState()
 // Surface transient ViewModel errors (e.g. message-too-large)
             // as Toasts. The ViewModel can't show UI directly, so we
             // observe a one-shot LiveData and clear it after consumption.
@@ -1020,7 +1019,7 @@ documentPendingRemoval?.let { doc ->
                                             startDictation()
                                         } else {
                                             viewModel.dictation.onMicReleased()
-                                            /* custom ASR removed */
+                                            
                                         }
                                     }
                                 },
@@ -1308,7 +1307,7 @@ documentPendingRemoval?.let { doc ->
                                 viewModel.dictation.onMicPressed()
                                 viewLifecycleOwner.lifecycleScope.launch {
                                     if (viewModel.dictation.isModelAvailable()) startDictation()
-                                    else { viewModel.dictation.onMicReleased(); /* custom ASR removed */ }
+                                    else { viewModel.dictation.onMicReleased();  }
                                 }
                             }
                         },

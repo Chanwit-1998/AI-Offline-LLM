@@ -120,7 +120,7 @@
     <string name="faq_q14">Giver appen mig besked, når et svar er klar?</string>
     <string name="faq_a14">Ja. Mens appen er i baggrunden, følger en notifikation modellens status — indlæst, genererer, derefter svar klar — og lader dig kopiere eller dele svaret. Du kan også aktivere en kort fuldførelseslyd under Indstillinger → Lyd og haptik. Modeldownloads viser deres egen fremskridtsnotifikation med hastighed og forventet resttid.</string>
     <string name="faq_q15">Sender stemmediktering min stemme nogen steder hen?</string>
-    <string name="faq_a15">Nej. Tryk på mikrofonen i beskedfeltet, og tal – en talegenkendelsesmodel gør dine ord til tekst på telefonen, mens du taler, på 35 sprog. Lyden gemmes aldrig og sendes ingen steder hen, så dikteringen virker helt offline. Modellen (718 MB) hentes én gang, første gang du bruger mikrofonen.</string>
+    <string name="faq_a15">No. Microphone input uses the Android system speech recognizer. The app no longer downloads a separate offline ASR model.</string>
 
     <!-- Models Screen -->
     <string name="models">Modeller</string>
@@ -401,13 +401,8 @@
     <string name="dictation_start">Start diktering</string>
     <string name="dictation_stop">Stop diktering</string>
     <string name="dictation_permission_denied">Giv adgang til mikrofonen for at diktere.</string>
-    <string name="dictation_record_failed">Kunne ikke starte optagelsen.</string>
-    <string name="dictation_failed">Kunne ikke transskribere optagelsen.</string>
-    <string name="dictation_storage_not_configured">Opret først en modelmappe (Indstillinger → Modeller).</string>
-    <string name="dictation_model_dialog_title">Slå stemmediktering til</string>
-    <string name="dictation_model_dialog_message">For at tale i stedet for at skrive skal du bruge en talegenkendelsesmodel, %1$s (%2$s), som hentes én gang og gemmes på din enhed. Den virker offline på 35 sprog.</string>
-    <string name="dictation_model_downloading">Henter dikteringsmodellen…</string>
-    <string name="edit_message">Rediger</string>
+<string name="dictation_failed">Kunne ikke transskribere optagelsen.</string>
+<string name="edit_message">Rediger</string>
     <string name="regenerate">Generér igen</string>
     <string name="branch_from_here">Forgren i ny chat</string>
     <string name="branch_title">%1$s (forgrening)</string>

@@ -119,7 +119,7 @@
     <string name="faq_q14">Adakah aplikasi akan memberitahu saya apabila respons sedia?</string>
     <string name="faq_a14">Ya. Semasa aplikasi berada di latar belakang, satu pemberitahuan menjejaki status model \u2014 dimuatkan, menjana, kemudian respons sedia \u2014 dan membenarkan anda menyalin atau berkongsi balasan. Anda juga boleh mendayakan bunyi siap yang pendek di Tetapan \u2192 Bunyi dan Haptik. Muat turun model memaparkan pemberitahuan kemajuannya sendiri dengan kelajuan dan anggaran masa.</string>
     <string name="faq_q15">Adakah imlak suara menghantar suara saya ke mana-mana?</string>
-    <string name="faq_a15">Tidak. Ketik mikrofon dalam ruang mesej dan bercakap — model pengecaman pertuturan menukar perkataan anda kepada teks pada telefon semasa anda bercakap, dalam 35 bahasa. Audio tidak pernah disimpan atau dihantar ke mana-mana, jadi imlak berfungsi sepenuhnya di luar talian. Model (718 MB) dimuat turun sekali, kali pertama anda menggunakan mikrofon.</string>
+    <string name="faq_a15">No. Microphone input uses the Android system speech recognizer. The app no longer downloads a separate offline ASR model.</string>
 
     <!-- Models Screen -->
     <string name="models">Model</string>
@@ -392,13 +392,8 @@
     <string name="dictation_start">Mulakan imlak</string>
     <string name="dictation_stop">Hentikan imlak</string>
     <string name="dictation_permission_denied">Benarkan akses mikrofon untuk mengimlak.</string>
-    <string name="dictation_record_failed">Tidak dapat memulakan rakaman.</string>
-    <string name="dictation_failed">Tidak dapat mentranskripsi rakaman.</string>
-    <string name="dictation_storage_not_configured">Sediakan folder model dahulu (Tetapan → Model).</string>
-    <string name="dictation_model_dialog_title">Dayakan imlak suara</string>
-    <string name="dictation_model_dialog_message">Untuk bercakap dan bukannya menaip, anda memerlukan model pengecaman pertuturan, %1$s (%2$s), yang dimuat turun sekali dan disimpan pada peranti anda. Ia berfungsi di luar talian, dalam 35 bahasa.</string>
-    <string name="dictation_model_downloading">Memuat turun model imlak…</string>
-    <string name="edit_message">Edit</string>
+<string name="dictation_failed">Tidak dapat mentranskripsi rakaman.</string>
+<string name="edit_message">Edit</string>
     <string name="regenerate">Jana semula</string>
     <string name="branch_from_here">Cabangkan ke sembang baharu</string>
     <string name="branch_title">%1$s (cabang)</string>

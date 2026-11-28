@@ -120,7 +120,7 @@
     <string name="faq_q14">Ilmoittaako sovellus minulle, kun vastaus on valmis?</string>
     <string name="faq_a14">Kyllä. Kun sovellus on taustalla, ilmoitus seuraa mallin tilaa – ladattu, generoi, sitten vastaus valmis – ja antaa sinun kopioida tai jakaa vastauksen. Voit myös ottaa käyttöön lyhyen valmistumisäänen kohdassa Asetukset → Ääni ja värinä. Mallien lataukset näyttävät oman edistymisilmoituksensa nopeuden ja arvioidun jäljellä olevan ajan kanssa.</string>
     <string name="faq_q15">Lähettääkö puhesanelu ääneni jonnekin?</string>
-    <string name="faq_a15">Ei. Napauta viestikentän mikrofonia ja puhu – puheentunnistusmalli muuttaa sanasi tekstiksi puhelimessasi puhuessasi, 35 kielellä. Ääntä ei koskaan tallenneta eikä lähetetä minnekään, joten sanelu toimii täysin offline-tilassa. Malli (718 Mt) ladataan kerran, kun käytät mikrofonia ensimmäisen kerran.</string>
+    <string name="faq_a15">No. Microphone input uses the Android system speech recognizer. The app no longer downloads a separate offline ASR model.</string>
 
     <!-- Models Screen -->
     <string name="models">Mallit</string>
@@ -390,13 +390,8 @@
     <string name="dictation_start">Aloita sanelu</string>
     <string name="dictation_stop">Lopeta sanelu</string>
     <string name="dictation_permission_denied">Salli mikrofonin käyttö sanelua varten.</string>
-    <string name="dictation_record_failed">Tallennusta ei voitu aloittaa.</string>
-    <string name="dictation_failed">Tallennetta ei voitu litteroida.</string>
-    <string name="dictation_storage_not_configured">Määritä ensin mallikansio (Asetukset → Mallit).</string>
-    <string name="dictation_model_dialog_title">Ota puhesanelu käyttöön</string>
-    <string name="dictation_model_dialog_message">Puhuminen kirjoittamisen sijaan vaatii puheentunnistusmallin, %1$s (%2$s), joka ladataan kerran ja säilytetään laitteellasi. Se toimii offline-tilassa 35 kielellä.</string>
-    <string name="dictation_model_downloading">Ladataan sanelumallia…</string>
-    <string name="edit_message">Muokkaa</string>
+<string name="dictation_failed">Tallennetta ei voitu litteroida.</string>
+<string name="edit_message">Muokkaa</string>
     <string name="regenerate">Luo uudelleen</string>
     <string name="branch_from_here">Haaroita uuteen keskusteluun</string>
     <string name="branch_title">%1$s (haara)</string>

@@ -105,7 +105,7 @@
     <string name="faq_q14">Benachrichtigt mich die App, wenn eine Antwort fertig ist?</string>
     <string name="faq_a14">Ja. Während die App im Hintergrund läuft, verfolgt eine Benachrichtigung den Status des Modells — geladen, generiert, dann Antwort bereit — und lässt Sie die Antwort kopieren oder teilen. Sie können unter Einstellungen → Ton und Haptik auch einen kurzen Abschlusston aktivieren. Modell-Downloads zeigen eine eigene Fortschrittsbenachrichtigung mit Geschwindigkeit und voraussichtlicher Restzeit an.</string>
     <string name="faq_q15">Sendet das Sprachdiktat meine Stimme irgendwohin?</string>
-    <string name="faq_a15">Nein. Tippe auf das Mikrofon im Eingabefeld und sprich – ein Spracherkennungsmodell wandelt deine Worte direkt auf deinem Handy in Text um, während du sprichst, in 35 Sprachen. Die Aufnahme wird nie gespeichert oder irgendwohin gesendet, daher funktioniert das Diktat komplett offline. Das Modell (718 MB) wird einmal heruntergeladen, wenn du das Mikrofon zum ersten Mal verwendest.</string>
+    <string name="faq_a15">No. Microphone input uses the Android system speech recognizer. The app no longer downloads a separate offline ASR model.</string>
     <string name="models">Modelle</string>
     <string name="change_folder">Ordner ändern</string>
     <string name="delete_model">Löschen</string>
@@ -361,13 +361,8 @@
     <string name="dictation_start">Diktat starten</string>
     <string name="dictation_stop">Diktat beenden</string>
     <string name="dictation_permission_denied">Erlaube den Mikrofonzugriff, um zu diktieren.</string>
-    <string name="dictation_record_failed">Aufnahme konnte nicht gestartet werden.</string>
-    <string name="dictation_failed">Die Aufnahme konnte nicht transkribiert werden.</string>
-    <string name="dictation_storage_not_configured">Richte zuerst einen Modellordner ein (Einstellungen → Modelle).</string>
-    <string name="dictation_model_dialog_title">Sprachdiktat aktivieren</string>
-    <string name="dictation_model_dialog_message">Um zu sprechen statt zu tippen, brauchst du ein Spracherkennungsmodell, %1$s (%2$s), das einmal heruntergeladen und auf deinem Gerät gespeichert wird. Es funktioniert offline in 35 Sprachen.</string>
-    <string name="dictation_model_downloading">Diktiermodell wird heruntergeladen…</string>
-    <string name="edit_message">Bearbeiten</string>
+<string name="dictation_failed">Die Aufnahme konnte nicht transkribiert werden.</string>
+<string name="edit_message">Bearbeiten</string>
     <string name="regenerate">Neu generieren</string>
     <string name="branch_from_here">In neuem Chat abzweigen</string>
     <string name="branch_title">%1$s (Abzweigung)</string>
