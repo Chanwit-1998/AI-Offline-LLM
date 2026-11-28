@@ -48,12 +48,6 @@ object ModelInfoProvider {
     private val ENGLISH_ONLY = listOf("en")
     // Nemotron 3.5 ASR streaming: 35 languages in one checkpoint, CJK included,
     // with automatic language detection.
-    private val PARAKEET_LANGS = listOf(
-        "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi",
-        "fr", "he", "hi", "hr", "hu", "it", "ja", "ko", "lt", "lv",
-        "mt", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sv",
-        "th", "tr", "uk", "vi", "zh"
-    )
 
     /**
      * Static list of all available models
@@ -707,40 +701,14 @@ object ModelInfoProvider {
         description = "Google \u00B7 Document embedding model \u00B7 278Mb",
         logoRes = R.drawable.logo_google,
     )
-
-    /**
-     * Speech-recognition model powering voice dictation. Like
-     * [embeddingModel] it is deliberately NOT part of [rawModels]/[allModels]:
-     * it can't chat, so it must never appear in the model picker. Downloaded on
-     * demand through the regular download pipeline when the user first taps the
-     * microphone.
-     *
-     * Runs on the vendored parakeet.cpp engine rather than llama.cpp — no
-     * chat model is involved, so dictation works whatever is loaded.
-     *
-     * A cache-aware *streaming* checkpoint: it transcribes while the user is
-     * still speaking, which the offline tdt-* models cannot do. It also brings
-     * punctuation and 35 languages, CJK included. The q4_k
-     * quant is the publisher's own recommendation for on-device use.
-     */
-    val dictationModel: ModelInfo = ModelInfo(
-        name = "Nemotron 3.5 ASR Streaming 0.6B",
-        filename = "nemotron-3.5-asr-streaming-0.6b-q4_k.gguf",
-        remoteUri = Uri.parse("https://huggingface.co/mudler/parakeet-cpp-gguf/resolve/main/nemotron-3.5-asr-streaming-0.6b-q4_k.gguf"),
-        releaseDate = LocalDate.parse("2026-06-05"),
-        description = "NVIDIA \u00B7 Voice dictation \u00B7 718Mb",
-        logoRes = R.drawable.logo_nvidia,
-        supportedLanguages = PARAKEET_LANGS,
-    )
-
-    /**
+/**
      * Get all known model filenames (including mmproj files for vision models,
-     * the embedding model and the dictation model, so the storage scan never
+     * the embedding model, so the storage scan never
      * surfaces those files as "custom models")
      */
     val knownFilenames: Set<String> = (allModels.flatMap { model ->
         listOfNotNull(model.filename, model.mmprojFilename)
-    } + embeddingModel.filename + dictationModel.filename).toSet()
+    } + embeddingModel.filename).toSet()
 
     /**
      * Get model by filename
@@ -748,7 +716,6 @@ object ModelInfoProvider {
     fun getByFilename(filename: String): ModelInfo? =
         when (filename) {
             embeddingModel.filename -> embeddingModel
-            dictationModel.filename -> dictationModel
             else -> allModels.find { it.filename == filename }
         }
 

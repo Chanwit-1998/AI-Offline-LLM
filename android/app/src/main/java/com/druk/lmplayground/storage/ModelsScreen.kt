@@ -266,12 +266,8 @@ fun ModelsContent(
     val embeddingDownloadProgress = embeddingModel?.let { downloadingModels[it.model.name] }
     val showEmbeddingRow = embeddingModel != null &&
         (embeddingModel.isDownloaded || embeddingDownloadProgress != null)
-
-    val dictationDownloadProgress = dictationModel?.let { downloadingModels[it.model.name] }
-    val showDictationRow = dictationModel != null &&
-        (dictationModel.isDownloaded || dictationDownloadProgress != null)
-
-    val onAvailableDownload = remember(onDownloadModel, onDownloadMmproj) {
+    val showDictationRow = false
+val onAvailableDownload = remember(onDownloadModel, onDownloadMmproj) {
         { mws: ModelWithStatus ->
             val model = mws.model
             when {
@@ -411,26 +407,7 @@ fun ModelsContent(
                             }
                         }
                     }
-
-                    if (showDictationRow && dictationModel != null) {
-                        item(key = "dictation_" + dictationModel.model.filename, contentType = "special_model") {
-                            if (dictationModel.isDownloaded) {
-                                DownloadedModelItem(
-                                    model = dictationModel.model,
-                                    vision = false,
-                                    onDeleteClick = { modelToDelete = dictationModel.model }
-                                )
-                            } else {
-                                AvailableModelItem(
-                                    modelWithStatus = dictationModel,
-                                    moduleOnly = false,
-                                    downloadProgress = dictationDownloadProgress,
-                                    onDownloadClick = {},
-                                    onCancelClick = { onCancelDownload(dictationModel.model) }
-                                )
-                            }
-                        }
-                    }
+}
                 }
 
                 if (showStoreSection) {

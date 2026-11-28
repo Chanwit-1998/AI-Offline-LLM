@@ -21,7 +21,6 @@ import com.druk.ai_offline_llm.data.ConversationMetadata
 import com.druk.ai_offline_llm.data.RagDocumentEntity
 import com.druk.ai_offline_llm.data.SystemPromptEntity
 import com.druk.ai_offline_llm.dictation.DictationController
-import com.druk.ai_offline_llm.dictation.DictationManager
 import com.druk.ai_offline_llm.download.DownloadRepository
 import com.druk.ai_offline_llm.inference.ModelRuntime
 import com.druk.ai_offline_llm.models.DeviceCapability
@@ -257,14 +256,9 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         runtimeListener,
     )
 
-    /**
-     * Voice dictation. Deliberately independent of [runtime]: the ASR model is
-     * its own engine, so the microphone works whatever chat model is loaded.
-     */
+    /** Voice dictation via Android SpeechRecognizer. */
     val dictation = DictationController(
         app,
-        DictationManager(llamaCpp, storageRepository),
-        storageRepository,
         viewModelScope,
     )
 

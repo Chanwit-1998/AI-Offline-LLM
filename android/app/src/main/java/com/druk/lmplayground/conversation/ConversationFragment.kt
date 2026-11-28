@@ -356,10 +356,7 @@ class ConversationFragment : Fragment() {
             val dictationTranscript by viewModel.dictation.transcript.observeAsState()
             val dictationError by viewModel.dictation.error.observeAsState()
             val dictationModelReady by viewModel.dictation.isModelReady.observeAsState()
-            val dictationDownload by viewModel.dictation.downloadProgress.observeAsState()
-            var showDictationDownloadPrompt by remember { mutableStateOf(false) }
-
-            // Surface transient ViewModel errors (e.g. message-too-large)
+// Surface transient ViewModel errors (e.g. message-too-large)
             // as Toasts. The ViewModel can't show UI directly, so we
             // observe a one-shot LiveData and clear it after consumption.
             val toastContext = LocalContext.current
@@ -672,45 +669,7 @@ class ConversationFragment : Fragment() {
                         }
                     )
                 }
-
-                // Dictation needs its speech model on disk — offer the one-time
-                // download the first time the microphone is tapped.
-                if (showDictationDownloadPrompt) {
-                    val dictationModel = viewModel.dictation.modelInfo
-                    AlertDialog(
-                        onDismissRequest = { showDictationDownloadPrompt = false },
-                        title = { Text(stringResource(R.string.dictation_model_dialog_title)) },
-                        text = {
-                            Text(
-                                stringResource(
-                                    R.string.dictation_model_dialog_message,
-                                    dictationModel.name,
-                                    dictationModel.description.substringAfterLast("· "),
-                                )
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                showDictationDownloadPrompt = false
-                                viewModel.dictation.downloadModel()
-                                Toast.makeText(
-                                    requireContext(),
-                                    R.string.dictation_model_downloading,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }) {
-                                Text(stringResource(R.string.download_model))
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showDictationDownloadPrompt = false }) {
-                                Text(stringResource(R.string.cancel))
-                            }
-                        }
-                    )
-                }
-
-                documentPendingRemoval?.let { doc ->
+documentPendingRemoval?.let { doc ->
                     AlertDialog(
                         onDismissRequest = { documentPendingRemoval = null },
                         title = { Text(stringResource(R.string.remove_document_title)) },
@@ -1041,7 +1000,6 @@ class ConversationFragment : Fragment() {
                                     if (isModelReady) showParamsSheet = true
                                 },
                                 dictationState = dictationState,
-                                dictationDownloadProgress = dictationDownload,
                                 micOn = micOn,
                                 micRecording = viewModel.dictation.isRecording,
                                 micLevel = viewModel.dictation.level,
@@ -1052,7 +1010,6 @@ class ConversationFragment : Fragment() {
                                     }
                                     // Already fetching: the ring around the mic
                                     // is the answer, not the dialog again.
-                                    if (dictationDownload != null) return@UserInput
                                     viewModel.dictation.onMicPressed()
                                     // Check on every tap rather than trusting
                                     // the cached flag: the model may have
@@ -1063,7 +1020,7 @@ class ConversationFragment : Fragment() {
                                             startDictation()
                                         } else {
                                             viewModel.dictation.onMicReleased()
-                                            showDictationDownloadPrompt = true
+                                            /* custom ASR removed */
                                         }
                                     }
                                 },
@@ -1347,11 +1304,11 @@ class ConversationFragment : Fragment() {
                         onAttachDocument = { try { openDocumentLauncher.launch(com.druk.ai_offline_llm.rag.DocumentTextExtractors.OPENABLE_MIME_TYPES) } catch (_: ActivityNotFoundException) {} },
                         onClearImage = { attachedImageUri.value = null; clearPendingCapture() },
                         onStartListening = {
-                            if (!viewModel.dictation.isMicOn && dictationDownload == null) {
+                            if (!viewModel.dictation.isMicOn) {
                                 viewModel.dictation.onMicPressed()
                                 viewLifecycleOwner.lifecycleScope.launch {
                                     if (viewModel.dictation.isModelAvailable()) startDictation()
-                                    else { viewModel.dictation.onMicReleased(); showDictationDownloadPrompt = true }
+                                    else { viewModel.dictation.onMicReleased(); /* custom ASR removed */ }
                                 }
                             }
                         },

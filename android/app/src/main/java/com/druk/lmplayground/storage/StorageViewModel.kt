@@ -90,10 +90,7 @@ class StorageViewModel(application: Application) : AndroidViewModel(application)
      * so it needs its own row — without one, a 675 MB download would be
      * invisible here and impossible to delete.
      */
-    private val _dictationModel = MutableLiveData<ModelWithStatus?>(null)
-    val dictationModel: LiveData<ModelWithStatus?> = _dictationModel
-
-    private val _isStorageConfigured = MutableLiveData<Boolean>()
+private val _isStorageConfigured = MutableLiveData<Boolean>()
     val isStorageConfigured: LiveData<Boolean> = _isStorageConfigured
 
     val downloadingModels: LiveData<Map<String, DownloadProgress>> = downloadRepo.observeDownloads()
@@ -140,13 +137,7 @@ class StorageViewModel(application: Application) : AndroidViewModel(application)
                         isDownloaded = ModelInfoProvider.embeddingModel.filename in downloadedFilenames,
                     )
                 )
-                _dictationModel.postValue(
-                    ModelWithStatus(
-                        model = ModelInfoProvider.dictationModel,
-                        isDownloaded = ModelInfoProvider.dictationModel.filename in downloadedFilenames,
-                    )
-                )
-            }
+}
         }
     }
 

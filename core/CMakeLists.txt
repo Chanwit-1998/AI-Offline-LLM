@@ -1,5 +1,5 @@
 #
-# Shared engine core: llama.cpp + mtmd + parakeet, plus our engine sources.
+# Shared engine core: llama.cpp + mtmd +, plus our engine sources.
 #
 # Every native consumer adds this directory and links `llamacore`:
 #   android/app/src/main/cpp         the Android JNI library
@@ -48,12 +48,6 @@ if(NOT TARGET mtmd)
     add_subdirectory(${LMP_LLAMA_DIR}/tools/mtmd ${CMAKE_CURRENT_BINARY_DIR}/mtmd)
 endif()
 
-# Parakeet ASR for voice dictation, vendored into the fork rather than carried
-# as a second submodule so it links the same in-tree ggml: one backend
-# registry, one set of GGML_BACKEND_DL CPU variants, and the "fd:N" handling
-# in ggml_fopen covers Parakeet GGUFs loaded from SAF storage. llama.cpp never
-# adds it itself.
-add_subdirectory(${LMP_LLAMA_DIR}/tools/parakeet ${CMAKE_CURRENT_BINARY_DIR}/parakeet)
 
 add_library(llamacore INTERFACE)
 
@@ -63,8 +57,7 @@ target_sources(llamacore INTERFACE
         ${LMP_CORE_DIR}/llamacore/LlamaEmbeddingSession.cpp
         ${LMP_CORE_DIR}/llamacore/EngineRuntime.cpp
         ${LMP_CORE_DIR}/llamacore/VisionDevice.cpp
-        ${LMP_CORE_DIR}/llamacore/ModelProbe.cpp
-        ${LMP_CORE_DIR}/llamacore/AsrEngine.cpp)
+        ${LMP_CORE_DIR}/llamacore/ModelProbe.cpp)
 
 target_include_directories(llamacore INTERFACE
         ${LMP_CORE_DIR}/llamacore
@@ -74,5 +67,4 @@ target_include_directories(llamacore INTERFACE
 target_link_libraries(llamacore INTERFACE
         llama-common
         llama
-        mtmd
-        parakeet)
+        mtmd)

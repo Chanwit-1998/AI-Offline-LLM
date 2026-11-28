@@ -34,7 +34,7 @@ ChatLLM (`com.chanwit.chatllm`) is a native Android application built with Kotli
 * **Offline Image Generation** — Built-in support for diffusion models (`stable-diffusion.cpp`) such as SDXS 512 TinySD Distilled.
 
 ### Voice, Knowledge & Skills
-* **Offline Voice Dictation & Live Voice Mode** — Speak into the microphone with configurable silence timeouts, continuous listening in voice mode, and emoji-filtered text-to-speech playback.
+* **Voice Dictation & Live Voice Mode** — Uses Android system SpeechRecognizer (on-device when the OS provides it), continuous listening in voice mode, and emoji-filtered text-to-speech playback.
 * **Local Document Q&A (RAG)** — Attach supported documents (such as PDF, Word, EPUB, HTML, Markdown, and plain text) with on-device embeddings (`EmbeddingGemma 300M`) to retrieve relevant context.
 * **AI Skills, System Prompts & Packs** — Manage reusable AI Skills, system prompts, and offline packs/cartridges across sessions.
 * **Local Utilities** — Includes local JavaScript execution and HTML-to-Markdown conversion helpers within the app's tool modules.
@@ -54,7 +54,7 @@ The built-in model catalog in `ModelInfoProvider` includes mobile-friendly model
 * **Gemma** — Gemma 3 (1B, 4B with `mmproj`), Gemma 3n (E2B, E4B), Gemma 4 (E2B, E4B with `mmproj`, 12B, plus Q4_K_M variants), Gemma2 9B
 * **Liquid AI LFM2.5** — LFM2.5 (350M, 1.2B, 1.2B Thinking, 2.6B) and LFM2.5 VL (450M, 1.6B, 3B with `mmproj`)
 * **Reasoning & Other Families** — DeepSeek R1 Distill (1.5B, 7B), Spark-X2.5 4B, Llama 3.2 (1B, 3B) & Llama 3.1 8B, Phi-4 mini & Phi3.5 mini, Ministral 3 (3B / 8B Instruct & Reasoning with `mmproj`), Granite 4.0 / 4.1 / 4.2, Nemotron 3 Nano 4B, SmolLM3 3B, MiniCPM5 (1B, 2B), Mistral 7B, GPT-OSS 20B
-* **Embeddings & ASR** — EmbeddingGemma 300M (`embeddinggemma-300m-Q4_0.gguf`), Nemotron 3.5 ASR Streaming 0.6B (`nemotron-3.5-asr-streaming-0.6b-q4_k.gguf`)
+* **Embeddings** — EmbeddingGemma 300M (`embeddinggemma-300m-Q4_0.gguf`)
 
 ---
 

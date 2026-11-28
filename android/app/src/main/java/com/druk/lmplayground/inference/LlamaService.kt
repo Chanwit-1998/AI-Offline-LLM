@@ -14,10 +14,8 @@ import android.util.Log
 import com.druk.llamacpp.ILlamaGenerationCallback
 import com.druk.llamacpp.ILlamaProgressCallback
 import com.druk.llamacpp.ILlamaService
-import com.druk.llamacpp.ITranscriptionCallback
 import com.druk.llamacpp.LlamaProgressCallback
 import com.druk.llamacpp.SamplerParams
-import com.druk.llamacpp.jni.NativeAsr
 import com.druk.llamacpp.jni.NativeLlamaCpp
 import com.druk.llamacpp.jni.NativeLlamaEmbeddingSession
 import com.druk.llamacpp.jni.NativeLlamaModel
@@ -169,43 +167,6 @@ class LlamaService : Service() {
     private val sessions = ConcurrentHashMap<Int, SessionEntry>()
     private val embeddingSessions = ConcurrentHashMap<Int, EmbeddingEntry>()
 
-    /**
-     * The loaded voice-dictation model, or null. Unlike chat models there is
-     * at most one, it has no sessions, and it is driven exclusively from
-     * [asrExecutor] — the native context is not re-entrant.
-     */
-    private class AsrEntry(
-        val handle: Long,
-        val pfd: ParcelFileDescriptor?,
-    )
-
-    private val nativeAsr by lazy { NativeAsr() }
-    private val asrModel = AtomicReference<AsrEntry?>(null)
-
-    /**
-     * Single thread: serializes transcription against itself and against
-     * load/unload, so a transcribe in flight can never have its context freed
-     * underneath it.
-     */
-    private val asrExecutor: ExecutorService by lazy {
-        Executors.newSingleThreadExecutor { r -> Thread(r, "asr-worker") }
-    }
-
-    /**
-     * Live dictation streams, keyed by an int handed to the client so native
-     * pointers never cross the process boundary.
-     */
-    private val dictationStreams = ConcurrentHashMap<Int, Long>()
-    private val nextStreamId = AtomicInteger(1)
-
-    private val asrIdleHandler by lazy { Handler(Looper.getMainLooper()) }
-    private val asrIdleUnload = Runnable {
-        if (asrModel.get() != null) {
-            Log.d(TAG, "unloading ASR model after ${ASR_IDLE_TIMEOUT_MS / 60_000} min idle")
-            unloadAsr()
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "LlamaService.onCreate (pid=${android.os.Process.myPid()})")
@@ -225,8 +186,6 @@ class LlamaService : Service() {
         // CPU one embed call outlasts the service-stop ANR timeout.
         embeddingSessions.values.toList().forEach { tearDownEmbeddingSession(it, wait = false) }
         sessions.values.toList().forEach { tearDownSession(it) }
-        unloadAsr()
-        asrExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -368,56 +327,13 @@ class LlamaService : Service() {
                 entry.mmprojPfd?.close()
                 // A loaded ASR model keeps the process worth protecting even
                 // when no chat model is left.
-                if (models.isEmpty() && asrModel.get() == null) demoteFromForeground()
+                if (models.isEmpty()) demoteFromForeground()
             }
         }
-    }
-
-    /**
-     * Free the ASR context. Runs the native free on [asrExecutor] so it can
-     * never overlap a transcription, but claims the slot immediately so
-     * callers (and [isAsrModelLoaded]) see the model as gone right away.
-     */
-    private fun unloadAsr() {
-        val entry = asrModel.getAndSet(null) ?: return
-        asrIdleHandler.removeCallbacks(asrIdleUnload)
-        // Streams hold state inside the model's context, so they go first.
-        val streams = dictationStreams.keys.toList().mapNotNull { dictationStreams.remove(it) }
-        asrExecutor.execute {
-            streams.forEach { runCatching { nativeAsr.streamFree(it) } }
-            try {
-                nativeAsr.freeModel(entry.handle)
-            } catch (t: Throwable) {
-                Log.w(TAG, "ASR unload failed", t)
-            }
-            entry.pfd?.close()
-            // The ASR model can be the only thing keeping :llama alive.
-            if (models.isEmpty()) demoteFromForeground()
-        }
-    }
-
-    private fun scheduleAsrIdleUnload() {
-        asrIdleHandler.removeCallbacks(asrIdleUnload)
-        asrIdleHandler.postDelayed(asrIdleUnload, ASR_IDLE_TIMEOUT_MS)
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Dictation is a transient convenience; a ~700 MB ASR model is the
-        // first thing worth giving back when the system is under pressure.
-        if (level >= TRIM_MEMORY_RUNNING_CRITICAL && asrModel.get() != null) {
-            Log.i(TAG, "onTrimMemory($level): unloading ASR model")
-            unloadAsr()
-        }
-    }
-
-    private val binder = object : ILlamaService.Stub() {
-
-        override fun initBackend(): Int {
-            // Lazy-init triggers System.loadLibrary + llama_backend_init
-            nativeLlamaCpp
-            return 0
-        }
 
         override fun systemInfo(): String = nativeLlamaCpp.systemInfo()
 
@@ -754,154 +670,12 @@ class LlamaService : Service() {
             withSession(sessionId) { it.setPreambleCachePath(path, fingerprint) }
         }
 
-        override fun transcribeSamples(pcm: FloatArray, targetLang: String): String? {
-            val entry = asrModel.get() ?: return null
-            asrIdleHandler.removeCallbacks(asrIdleUnload)
-            return try {
-                asrExecutor.submit<String?> {
-                    // Re-read the slot on the worker: an unload may have claimed
-                    // it between the binder call and this task.
-                    asrModel.get()?.let { nativeAsr.transcribeSamples(it.handle, pcm, pcm.size, targetLang) }
-                }.get()
-            } catch (t: Throwable) {
-                Log.e(TAG, "transcribeSamples failed", t)
-                null
-            } finally {
-                scheduleAsrIdleUnload()
-            }
-        }
 
-        override fun startDictationStream(targetLang: String): Int {
-            val entry = asrModel.get() ?: return 0
-            asrIdleHandler.removeCallbacks(asrIdleUnload)
-            return try {
-                val stream = asrExecutor.submit<Long> {
-                    nativeAsr.streamBegin(entry.handle, targetLang)
-                }.get()
-                if (stream == 0L) {
-                    Log.e(TAG, "streamBegin failed: ${nativeAsr.lastError(entry.handle)}")
-                    return 0
-                }
-                val id = nextStreamId.getAndIncrement()
-                dictationStreams[id] = stream
-                id
-            } catch (t: Throwable) {
-                Log.e(TAG, "startDictationStream failed", t)
-                0
-            }
-        }
 
-        override fun feedDictationAudio(streamId: Int, pcm: FloatArray): String? {
-            val stream = dictationStreams[streamId] ?: return null
-            return try {
-                asrExecutor.submit<String?> {
-                    nativeAsr.streamFeed(stream, pcm, pcm.size)
-                }.get()
-            } catch (t: Throwable) {
-                Log.e(TAG, "feedDictationAudio failed", t)
-                null
-            }
-        }
 
-        override fun finishDictationStream(streamId: Int): String? {
-            val stream = dictationStreams.remove(streamId) ?: return null
-            return try {
-                asrExecutor.submit<String?> {
-                    val tail = nativeAsr.streamFinalize(stream)
-                    nativeAsr.streamFree(stream)
-                    tail
-                }.get()
-            } catch (t: Throwable) {
-                Log.e(TAG, "finishDictationStream failed", t)
-                null
-            } finally {
-                scheduleAsrIdleUnload()
-            }
-        }
 
-        override fun cancelDictationStream(streamId: Int) {
-            val stream = dictationStreams.remove(streamId) ?: return
-            asrExecutor.execute { nativeAsr.streamFree(stream) }
-            scheduleAsrIdleUnload()
-        }
 
-        override fun loadAsrModel(path: String?, pfd: ParcelFileDescriptor?): Boolean {
-            val resolved = resolvePath(path, pfd) ?: return false
-            // Replacing an existing model: drop the old one first so the two
-            // never coexist in RAM.
-            unloadAsr()
-            return try {
-                // Load on the ASR thread and wait: the caller is a background
-                // coroutine and the result decides whether dictation can run.
-                val handle = asrExecutor.submit<Long> {
-                    nativeAsr.loadModel(resolved)
-                }.get()
-                if (handle == 0L) {
-                    Log.e(TAG, "native ASR loadModel returned 0 for $resolved")
-                    pfd?.close()
-                    return false
-                }
-                asrModel.set(AsrEntry(handle, pfd))
-                // Loading is not itself a reason to stay resident forever.
-                scheduleAsrIdleUnload()
-                if (models.isEmpty()) promoteToForeground()
-                true
-            } catch (t: Throwable) {
-                Log.e(TAG, "loadAsrModel failed", t)
-                pfd?.close()
-                false
-            }
-        }
 
-        override fun isAsrModelLoaded(): Boolean = asrModel.get() != null
-
-        override fun unloadAsrModel() = unloadAsr()
-
-        override fun transcribe(
-            pcmFd: ParcelFileDescriptor,
-            targetLang: String,
-            cb: ITranscriptionCallback,
-        ) {
-            val entry = asrModel.get()
-            if (entry == null) {
-                pcmFd.close()
-                try { cb.onTranscriptionError("ASR model not loaded") } catch (_: RemoteException) {}
-                return
-            }
-            asrIdleHandler.removeCallbacks(asrIdleUnload)
-            asrExecutor.execute {
-                try {
-                    // Re-read the slot on the worker thread: an unload may have
-                    // claimed it between the binder call and this runnable.
-                    val live = asrModel.get()
-                    if (live == null) {
-                        try {
-                            cb.onTranscriptionError("ASR model not loaded")
-                        } catch (_: RemoteException) {}
-                        return@execute
-                    }
-                    val text = nativeAsr.transcribe(live.handle, pcmFd.fd, targetLang)
-                    if (text == null) {
-                        val error = nativeAsr.lastError(live.handle)
-                        try {
-                            cb.onTranscriptionError(
-                                error.ifEmpty { "Transcription failed" },
-                            )
-                        } catch (_: RemoteException) {}
-                    } else {
-                        try { cb.onTranscription(text) } catch (_: RemoteException) {}
-                    }
-                } catch (t: Throwable) {
-                    Log.e(TAG, "transcribe failed", t)
-                    try {
-                        cb.onTranscriptionError(t.message ?: "Transcription failed")
-                    } catch (_: RemoteException) {}
-                } finally {
-                    pcmFd.close()
-                    scheduleAsrIdleUnload()
-                }
-            }
-        }
 
         // Self-managed via loadModel/unloadModel — kept here for the AIDL
         // contract; callers don't need to invoke them.
@@ -1005,12 +779,5 @@ class LlamaService : Service() {
 
     companion object {
         private const val TAG = "LlamaService"
-
-        /**
-         * How long a loaded ASR model survives without a transcription. Long
-         * enough to keep a dictation-heavy session snappy, short enough that
-         * ~700 MB doesn't sit idle behind a chat model for the whole session.
-         */
-        private const val ASR_IDLE_TIMEOUT_MS = 5 * 60 * 1000L
     }
 }

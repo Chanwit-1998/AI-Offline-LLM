@@ -26,7 +26,7 @@ endif()
 
 # The shared engine core: llama.cpp (andriydruk/llama.cpp-android fork, with
 # "fd:N" file-descriptor paths baked into ggml_fopen / llama-mmap), mtmd,
-# parakeet, and our engine sources. See core/CMakeLists.txt.
+# and our engine sources. See core/CMakeLists.txt.
 # The build uses BUILD_SHARED_LIBS=ON + GGML_BACKEND_DL (set in build.gradle.kts):
 # ggml is a single shared libggml-base.so, and CPU/Vulkan backends are loaded at
 # runtime via ggml_backend_load_all_from_path. libmtmd.so links the same shared
@@ -34,8 +34,7 @@ endif()
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../../../../core ${CMAKE_BINARY_DIR}/core)
 
 add_library(${CMAKE_PROJECT_NAME} SHARED
-        native-lib.cpp
-        AsrJni.cpp)
+        native-lib.cpp)
 
 target_link_libraries(${CMAKE_PROJECT_NAME}
         llamacore

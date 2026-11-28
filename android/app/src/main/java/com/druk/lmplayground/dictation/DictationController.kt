@@ -12,10 +12,7 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.map
 import com.druk.ai_offline_llm.R
-import com.druk.ai_offline_llm.download.DownloadRepository
-import com.druk.ai_offline_llm.storage.StorageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,17 +29,9 @@ sealed interface DictationState {
 
 class DictationController(
     private val app: Application,
-    private val manager: DictationManager,
-    private val storageRepository: StorageRepository,
     private val scope: CoroutineScope,
 ) {
-    private val downloads by lazy { DownloadRepository(app) }
-
-    val downloadProgress: LiveData<Float?> by lazy {
-        downloads.observeDownloads().map { it[modelInfo.name]?.progress }
-    }
-
-    private val _state = MutableLiveData<DictationState>(DictationState.Idle)
+private val _state = MutableLiveData<DictationState>(DictationState.Idle)
     val state: LiveData<DictationState> = _state
 
     private val _isModelReady = MutableLiveData<Boolean?>(true)
@@ -62,10 +51,7 @@ class DictationController(
 
     private val _error = MutableLiveData<String?>(null)
     val error: LiveData<String?> = _error
-
-    val modelInfo = manager.modelInfo
-
-    private val main = Handler(Looper.getMainLooper())
+private val main = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
     private var lastPartialText: String = ""
     private var sessionStartMs: Long = 0L
@@ -81,22 +67,12 @@ class DictationController(
     suspend fun isModelAvailable(): Boolean {
         val available = withContext(Dispatchers.Main) {
             SpeechRecognizer.isRecognitionAvailable(app)
-        } || withContext(Dispatchers.IO) {
-            manager.isModelOnDisk()
         }
         _isModelReady.postValue(available)
         return available
     }
 
-    fun downloadModel() {
-        val storageUri = storageRepository.getStorageUri()
-        if (storageUri == null) {
-            _error.value = app.getString(R.string.dictation_storage_not_configured)
-            return
-        }
-        downloads.startDownload(manager.modelInfo, storageUri)
-    }
-
+    
     val isMicOn: Boolean get() = _micOn.value == true
 
     fun onMicPressed() {
