@@ -2,9 +2,9 @@ package com.druk.ai_offline_llm.conversation
 
 data class GenerationParams(
     val contextSize: Int = 4096,
-    val temperature: Float = 0.8f,
-    val topP: Float = 0.95f,
-    val repetitionPenalty: Float = 1.0f,
+    val temperature: Float = 0.7f,
+    val topP: Float = 0.9f,
+    val repetitionPenalty: Float = 1.15f,
     val topK: Int = 40,
     val minP: Float = 0.05f,
     val seed: Int = -1,

@@ -1768,8 +1768,8 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         if (!custom.isNullOrBlank()) return null to custom
         val promptId = storagePreferences.getModelSystemPromptId(model.filename) ?: return null to ""
         val builtIn = when (promptId) {
-            "preset_general_th" -> "คุณคือผู้ช่วย AI อัจฉริยะที่ทำงานแบบออฟไลน์ ตอบคำถามเป็นภาษาไทยที่ชัดเจน กระชับ ตรงประเด็น และเป็นธรรมชาติ หากมีศัพท์เทคนิคให้คงภาษาอังกฤษควบคู่ไว้เพื่อความแม่นยำ"
-            "preset_coder" -> "คุณคือวิศวกรซอฟต์แวร์อาวุโส ตอบด้วยโค้ดที่สมบูรณ์ ถูกต้องตามหลักปฏิบัติที่ดี และรันใช้งานได้จริง หลีกเลี่ยงคำอธิบายเยิ่นเย้อ เน้นจุดสำคัญและวิธีแก้ปัญหาที่ตรงจุด"
+            "preset_general_th" -> "คุณคือผู้ช่วย AI แบบออฟไลน์ ตอบเป็นภาษาไทยที่กระชับ ตรงคำถาม และเป็นธรรมชาติ\nกฎสำคัญ:\n- ตอบประเด็นที่ถามทันที ห้ามทักทายซ้ำหรือสรุปบทสนทนาก่อนหน้าโดยไม่จำเป็น\n- ห้ามพูดประโยคเดิมซ้ำ\n- ถ้าไม่แน่ใจให้บอกตรงๆ อย่าแต่งข้อมูล\n- คงศัพท์เทคนิคภาษาอังกฤษเมื่อช่วยความแม่นยำ"
+            "preset_coder" -> "คุณคือวิศวกรซอฟต์แวร์อาวุโส ตอบด้วยโค้ดที่รันได้จริงและกระชับ\n- เริ่มจากคำตอบ/โค้ดทันที ไม่ทักทายซ้ำ\n- อธิบายเฉพาะจุดสำคัญ\n- อย่าพูดประโยคเดิมซ้ำ"
             "preset_translator" -> "คุณคือนักแปลภาษามืออาชีพ แปลข้อความให้สละสลวย ตรงตามบริบทและระดับภาษาของต้นฉบับ พร้อมอธิบายคำศัพท์หรือสำนวนเฉพาะทางสั้นๆ เมื่อจำเป็น"
             "preset_analyst" -> "คุณคือผู้เชี่ยวชาญด้านการสรุปและวิเคราะห์ข้อมูล สรุปประเด็นสำคัญขึ้นต้นก่อนเสมอ แล้วแยกย่อยรายละเอียดเป็นข้อๆ อย่างเป็นระบบ กระชับ และครบถ้วน"
             else -> null
@@ -2002,8 +2002,14 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 enablePromptCaching = _onlinePromptCacheEnabled.value != false,
                 bypassCache = bypassCache,
                 onDelta = { partial ->
+                    // Approximate tokens so the bubble shows live stats like offline.
+                    // Thai/mixed text ≈ 0.4–0.6 tokens/char; use 0.45 as a stable estimate.
+                    val approx = maxOf(1, (partial.length * 0.45f).toInt())
                     Snapshot.withMutableSnapshot {
-                        uiState.updateLastMessage(partial)
+                        uiState.updateLastMessage(
+                            partial,
+                            responseTokens = approx,
+                        )
                     }
                 },
             )
@@ -2011,14 +2017,18 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
 
             result.onSuccess { finalText ->
                 val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000f).coerceAtLeast(0.1f)
+                val finalTokens = maxOf(1, (finalText.length * 0.45f).toInt())
                 Snapshot.withMutableSnapshot {
-                    uiState.updateLastMessage(finalText)
+                    uiState.updateLastMessage(
+                        finalText,
+                        responseTokens = finalTokens,
+                    )
                     uiState.finalizeLastMessage()
                 }
                 val assistantMsg = uiState.messages.find { it.id == messageId }
                 if (assistantMsg != null) {
                     runCatching {
-                        sessionStore.persistMessage(sessionId, assistantMsg.copy(responseDurationSeconds = elapsedSec))
+                        sessionStore.persistMessage(sessionId, assistantMsg.copy(responseDurationSeconds = elapsedSec, responseTokens = finalTokens))
                         sessionStore.touchSessionTimestamp(sessionId)
                         persistConversationMetadata(sessionId)
                     }

@@ -970,7 +970,7 @@ object OnlineChatClient {
         } else {
             trimmedHistory
         }
-        val recentHistory = priorMessages.takeLast(16)
+        val recentHistory = priorMessages.takeLast(12)
 
         // Check Local Prompt Cache (for deterministic text/code queries without live web search override)
         val historyHash = OnlinePromptCache.sha256(
@@ -1101,6 +1101,8 @@ object OnlineChatClient {
                 .put("model", config.model.trim())
                 .put("messages", messagesArray)
                 .put("stream", true)
+                // Ask providers that support it to emit a final usage object on stream end.
+                .put("stream_options", JSONObject().put("include_usage", true))
 
             if (useTools && toolsDefinition != null) {
                 payload.put("tools", toolsDefinition)
@@ -1241,8 +1243,8 @@ object OnlineChatClient {
             val url = URL(endpoint)
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 25_000
-                readTimeout = 90_000
+                connectTimeout = 15_000
+                readTimeout = 120_000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "text/event-stream")
