@@ -325,8 +325,6 @@ class LlamaService : Service() {
                 entry.nativeModel.unloadModel()
                 entry.pfd?.close()
                 entry.mmprojPfd?.close()
-                // A loaded ASR model keeps the process worth protecting even
-                // when no chat model is left.
                 if (models.isEmpty()) demoteFromForeground()
             }
         }
@@ -334,6 +332,15 @@ class LlamaService : Service() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+    }
+
+    private val binder = object : ILlamaService.Stub() {
+
+        override fun initBackend(): Int {
+            // Lazy-init triggers System.loadLibrary + llama_backend_init
+            nativeLlamaCpp
+            return 0
+        }
 
         override fun systemInfo(): String = nativeLlamaCpp.systemInfo()
 
