@@ -89,7 +89,7 @@ class CodeAgentViewModel(
             } else {
                 _uiState.update {
                     it.copy(
-                        items = it.items + CodeTimelineItem.ErrorNotice("บันทึกไฟล์ ${target.filePath} ไม่สำเร็จ")
+                        items = it.items + CodeTimelineItem.ErrorNotice(message = "บันทึกไฟล์ ${target.filePath} ไม่สำเร็จ")
                     )
                 }
             }

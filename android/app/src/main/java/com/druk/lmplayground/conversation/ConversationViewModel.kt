@@ -2120,25 +2120,20 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             throw IllegalStateException("โมเดล ${currentModel.name} ยังไม่พร้อมใช้งาน")
         }
 
-        val params = _generationParams.value ?: GenerationParams()
         val fullPrompt = "$systemPrompt\n\n$conversationHistory"
         return withContext(Dispatchers.IO) {
             val session = runtime.session
                 ?: throw IllegalStateException("ไม่พบ session ของโมเดลสำหรับรัน Code Agent")
-            val sb = StringBuilder()
-            session.generate(
-                prompt = fullPrompt,
-                temperature = params.temperature,
-                topP = params.topP,
-                topK = params.topK,
-                minP = params.minP,
-                repeatPenalty = params.repetitionPenalty,
-                maxTokens = params.contextSize.coerceAtMost(2048).coerceAtLeast(256),
-                seed = params.seed
-            ) { token ->
-                sb.append(token)
+            session.setTools("[]")
+            session.addMessage(fullPrompt, false)
+            var latestProcessed = ""
+            val cb = object : com.druk.llamacpp.LlamaGenerationCallback {
+                override fun onFullResponse(response: String) {
+                    latestProcessed = ResponseProcessor.process(response)
+                }
             }
-            sb.toString()
+            session.generate(cb)
+            latestProcessed
         }
     }
 
