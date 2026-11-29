@@ -145,6 +145,7 @@ fun PermanentSessionList(
                 onPinSession = onPinSession,
                 onModelsClicked = onModelsClicked,
                 onAiSkillsClicked = onAiSkillsClicked,
+                onCodeClicked = onCodeClicked,
                 onSettingsClicked = onSettingsClicked,
                 onNewChatClicked = onNewChatClicked,
                 compact = true,

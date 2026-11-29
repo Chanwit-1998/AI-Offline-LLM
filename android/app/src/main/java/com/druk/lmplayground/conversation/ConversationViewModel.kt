@@ -2091,69 +2091,54 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     )
 
     suspend fun completeCodeAgentPrompt(systemPrompt: String, conversationHistory: String): String {
-        val appContext = getApplication<android.app.Application>().applicationContext
-        val onlineEnabled = onlineModeEnabled.value == true
+        val onlineEnabled = _onlineModeEnabled.value == true
         if (onlineEnabled) {
-            val config = OnlineApiPrefsStore.getActiveConfig(appContext)
-            val messages = listOf(
-                OnlineChatMessage(role = "user", content = conversationHistory)
-            )
-            val result = OnlineApiHelper.generateReply(
-                context = appContext,
+            val config = OnlineApiPrefsStore.getActiveConfig(app)
+            val result = OnlineChatClient.streamChatCompletion(
                 config = config,
                 systemPrompt = systemPrompt,
-                messages = messages,
-                imageUri = null,
-                attachedFiles = emptyList(),
+                historyMessages = emptyList(),
+                currentUserText = conversationHistory,
+                temperature = _generationParams.value?.temperature ?: 0.3f,
+                context = app,
+                currentImageFile = null,
+                documentContext = "",
+                codingContext = "",
                 enableWebSearch = false,
-                enablePromptCache = onlinePromptCacheEnabled.value ?: true
+                enablePromptCaching = _onlinePromptCacheEnabled.value != false,
+                bypassCache = false,
+                onDelta = {}
             )
             return result.getOrElse { err ->
                 throw IllegalStateException(err.message ?: "Online API error")
             }
         }
 
-        val currentModel = loadedModel.value
+        val currentModel = _loadedModel.value
             ?: throw IllegalStateException("ยังไม่ได้โหลดโมเดลในเครื่อง และไม่ได้เปิดโหมด Online")
-        val sb = StringBuilder()
+        if (runtime.model == null) {
+            throw IllegalStateException("โมเดล ${currentModel.name} ยังไม่พร้อมใช้งาน")
+        }
+
+        val params = _generationParams.value ?: GenerationParams()
         val fullPrompt = "$systemPrompt\n\n$conversationHistory"
-        return kotlinx.coroutines.suspendCancellableCoroutine<String> { cont ->
-            val listener = object : GenerationCoordinator.Listener {
-                override fun onAssistantDelta(delta: String, isThinking: Boolean) {
-                    if (!isThinking) sb.append(delta)
-                }
-                override fun onToolCalls(infos: List<ToolCallInfo>) {}
-                override fun onThinkingRestarted() {
-                    sb.clear()
-                }
-                override fun onTurnAborted(messageId: Long) {
-                    if (cont.isActive) cont.resume(sb.toString()) {}
-                }
-                override fun onUserError(message: String) {
-                    if (cont.isActive) {
-                        cont.resumeWith(Result.failure(IllegalStateException(message)))
-                    }
-                }
-                override suspend fun onTurnFinished(
-                    finalContent: String,
-                    thinkingContent: String?,
-                    stats: GenerationStats?
-                ) {
-                    if (cont.isActive) {
-                        cont.resume(finalContent.ifBlank { sb.toString() }) {}
-                    }
-                }
-            }
-            val genParams = generationParams.value ?: GenerationParams()
-            generation.startTurn(
-                model = currentModel,
+        return withContext(Dispatchers.IO) {
+            val session = runtime.session
+                ?: throw IllegalStateException("ไม่พบ session ของโมเดลสำหรับรัน Code Agent")
+            val sb = StringBuilder()
+            session.generate(
                 prompt = fullPrompt,
-                params = genParams,
-                listener = listener
-            )
-            cont.invokeOnCancellation {
-                generation.cancel()
+                temperature = params.temperature,
+                topP = params.topP,
+                topK = params.topK,
+                minP = params.minP,
+                repeatPenalty = params.repetitionPenalty,
+                maxTokens = params.contextSize.coerceAtMost(2048).coerceAtLeast(256),
+                seed = params.seed
+            ) { token ->
+                sb.append(token)
             }
+            sb.toString()
         }
     }
 
