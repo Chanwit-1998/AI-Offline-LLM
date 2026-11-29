@@ -104,6 +104,11 @@ import dev.chrisbanes.haze.rememberHazeState
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.druk.ai_offline_llm.cartridge.*
+import com.druk.ai_offline_llm.code.ui.CodeAgentScreen
+import com.druk.ai_offline_llm.code.viewmodel.CodeAgentViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+
 import com.druk.ai_offline_llm.dictation.DictationState
 import kotlinx.coroutines.launch
 
@@ -733,6 +738,24 @@ documentPendingRemoval?.let { doc ->
                 }
 
                 var showVoiceMode by rememberSaveable { mutableStateOf(false) }
+                var showCodeWorkspace by rememberSaveable { mutableStateOf(false) }
+                val appForCode = requireActivity().application
+                val codeAgentViewModel = remember(appForCode) {
+                    ViewModelProvider(
+                        requireActivity(),
+                        object : ViewModelProvider.Factory {
+                            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                                @Suppress("UNCHECKED_CAST")
+                                return CodeAgentViewModel(
+                                    application = appForCode,
+                                    llmCaller = { sysPrompt, hist ->
+                                        viewModel.completeCodeAgentPrompt(sysPrompt, hist)
+                                    }
+                                ) as T
+                            }
+                        }
+                    )[CodeAgentViewModel::class.java]
+                }
                 if (showParamsSheet) {
                     GenerationParamsSheet(
                         params = generationParams,
@@ -1205,6 +1228,9 @@ documentPendingRemoval?.let { doc ->
                                         findNavController().navigate(R.id.action_home_to_ai_skills)
                                     }
                                 },
+                                onCodeClicked = {
+                                    showCodeWorkspace = true
+                                },
                                 onSettingsClicked = {
                                     if (findNavController().currentDestination?.id == R.id.nav_home) {
                                         findNavController().navigate(R.id.action_home_to_settings)
@@ -1270,6 +1296,12 @@ documentPendingRemoval?.let { doc ->
                                         }
                                     }
                                 },
+                                onCodeClicked = {
+                                    scope.launch {
+                                        drawerState.close()
+                                        showCodeWorkspace = true
+                                    }
+                                },
                                 onSettingsClicked = {
                                     scope.launch {
                                         drawerState.close()
@@ -1290,6 +1322,20 @@ documentPendingRemoval?.let { doc ->
                     LaunchedEffect(showVoiceMode) {
                         viewModel.dictation.continuousMode = showVoiceMode
                     }
+
+                if (showCodeWorkspace) {
+                    CodeAgentScreen(
+                        viewModel = codeAgentViewModel,
+                        onOpenDrawer = {
+                            if (showPermanent) {
+                                showCodeWorkspace = false
+                            } else {
+                                scope.launch { drawerState.open() }
+                            }
+                        },
+                        onBackToChat = { showCodeWorkspace = false }
+                    )
+                }
                     VoiceConversationOverlay(
                         visible = showVoiceMode, isModelReady = isModelReady == true, modelName = modelInfo?.name,
                         isGenerating = isGenerating == true, messages = messages, micOn = micOn,

@@ -2089,4 +2089,72 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         val neededRam: String,
         val totalRam: String,
     )
+
+    suspend fun completeCodeAgentPrompt(systemPrompt: String, conversationHistory: String): String {
+        val appContext = getApplication<android.app.Application>().applicationContext
+        val onlineEnabled = onlineModeEnabled.value == true
+        if (onlineEnabled) {
+            val config = OnlineApiPrefsStore.getActiveConfig(appContext)
+            val messages = listOf(
+                OnlineChatMessage(role = "user", content = conversationHistory)
+            )
+            val result = OnlineApiHelper.generateReply(
+                context = appContext,
+                config = config,
+                systemPrompt = systemPrompt,
+                messages = messages,
+                imageUri = null,
+                attachedFiles = emptyList(),
+                enableWebSearch = false,
+                enablePromptCache = onlinePromptCacheEnabled.value ?: true
+            )
+            return result.getOrElse { err ->
+                throw IllegalStateException(err.message ?: "Online API error")
+            }
+        }
+
+        val currentModel = loadedModel.value
+            ?: throw IllegalStateException("ยังไม่ได้โหลดโมเดลในเครื่อง และไม่ได้เปิดโหมด Online")
+        val sb = StringBuilder()
+        val fullPrompt = "$systemPrompt\n\n$conversationHistory"
+        return kotlinx.coroutines.suspendCancellableCoroutine<String> { cont ->
+            val listener = object : GenerationCoordinator.Listener {
+                override fun onAssistantDelta(delta: String, isThinking: Boolean) {
+                    if (!isThinking) sb.append(delta)
+                }
+                override fun onToolCalls(infos: List<ToolCallInfo>) {}
+                override fun onThinkingRestarted() {
+                    sb.clear()
+                }
+                override fun onTurnAborted(messageId: Long) {
+                    if (cont.isActive) cont.resume(sb.toString()) {}
+                }
+                override fun onUserError(message: String) {
+                    if (cont.isActive) {
+                        cont.resumeWith(Result.failure(IllegalStateException(message)))
+                    }
+                }
+                override suspend fun onTurnFinished(
+                    finalContent: String,
+                    thinkingContent: String?,
+                    stats: GenerationStats?
+                ) {
+                    if (cont.isActive) {
+                        cont.resume(finalContent.ifBlank { sb.toString() }) {}
+                    }
+                }
+            }
+            val genParams = generationParams.value ?: GenerationParams()
+            generation.startTurn(
+                model = currentModel,
+                prompt = fullPrompt,
+                params = genParams,
+                listener = listener
+            )
+            cont.invokeOnCancellation {
+                generation.cancel()
+            }
+        }
+    }
+
 }
