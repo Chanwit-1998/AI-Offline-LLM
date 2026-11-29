@@ -5,4 +5,5 @@
          so saved conversations keep their images across restarts / cache clears. -->
     <files-path name="chat_images_files" path="chat_images/" />
     <files-path name="chat_attachments" path="chat_attachments/" />
+    <cache-path name="html_preview" path="html_preview/" />
 </paths>

@@ -277,6 +277,9 @@ fun ChatItemBubble(
             message.attachmentPath?.let { ap ->
                 AttachmentChip(path = ap, name = message.attachmentName)
             }
+                        if (message.author.equals("Assistant", ignoreCase = true)) {
+                HtmlPreviewCard(content = message.content)
+            }
             if (message.responseTokens + message.thinkingTokens > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
