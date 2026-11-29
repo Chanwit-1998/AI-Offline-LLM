@@ -57,7 +57,7 @@ class CodeAgentOrchestrator(
                 grepMatch != null -> {
                     val pattern = grepMatch.groupValues[1]
                     if (workspaceUri == null) {
-                        onStepEmitted(CodeTimelineItem.ErrorNotice("กรุณาเลือกโฟลเดอร์โปรเจคก่อนใช้คำสั่งค้นหา Grep"))
+                        onStepEmitted(CodeTimelineItem.ErrorNotice(message = "กรุณาเลือกโฟลเดอร์โปรเจคก่อนใช้คำสั่งค้นหา Grep"))
                         return
                     }
                     val res = fileTool.grep(workspaceUri, pattern)
@@ -78,12 +78,12 @@ class CodeAgentOrchestrator(
                 readMatch != null -> {
                     val path = readMatch.groupValues[1]
                     if (workspaceUri == null) {
-                        onStepEmitted(CodeTimelineItem.ErrorNotice("กรุณาเลือกโฟลเดอร์โปรเจคก่อนอ่านไฟล์ $path"))
+                        onStepEmitted(CodeTimelineItem.ErrorNotice(message = "กรุณาเลือกโฟลเดอร์โปรเจคก่อนอ่านไฟล์ $path"))
                         return
                     }
                     val content = fileTool.readFile(workspaceUri, path)
                     if (content == null) {
-                        onStepEmitted(CodeTimelineItem.ErrorNotice("ไม่พบไฟล์: $path"))
+                        onStepEmitted(CodeTimelineItem.ErrorNotice(message = "ไม่พบไฟล์: $path"))
                         transcript.appendLine("ToolResult(read): File not found: $path")
                     } else {
                         onStepEmitted(

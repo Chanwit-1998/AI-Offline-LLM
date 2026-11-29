@@ -2126,14 +2126,14 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 ?: throw IllegalStateException("ไม่พบ session ของโมเดลสำหรับรัน Code Agent")
             session.setTools("[]")
             session.addMessage(fullPrompt, false)
-            var latestProcessed = ""
+            var latestRaw = ""
             val cb = object : com.druk.llamacpp.LlamaGenerationCallback {
                 override fun onFullResponse(response: String) {
-                    latestProcessed = ResponseProcessor.process(response)
+                    latestRaw = response
                 }
             }
-            session.generate(cb)
-            latestProcessed
+            session.generateAll(cb)
+            latestRaw.replace(Regex("<think>[\\s\\S]*?</think>"), "").trim()
         }
     }
 
