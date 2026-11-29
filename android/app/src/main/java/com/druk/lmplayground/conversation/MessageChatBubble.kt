@@ -77,6 +77,9 @@ import com.druk.ai_offline_llm.R
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.delay
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 
 @Composable
 fun ChatItemBubble(
