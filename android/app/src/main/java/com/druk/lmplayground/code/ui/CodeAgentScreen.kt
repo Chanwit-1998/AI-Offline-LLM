@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -119,6 +121,12 @@ fun CodeAgentScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onBackToChat) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "กลับไปที่แชท"
+                        )
+                    }
                     IconButton(onClick = { folderPickerLauncher.launch(null) }) {
                         Icon(Icons.Default.FolderOpen, contentDescription = "เลือกโฟลเดอร์โปรเจค")
                     }
@@ -129,6 +137,8 @@ fun CodeAgentScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .background(Color(0xFFFAF9F5))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
