@@ -167,15 +167,6 @@ fun CodeAgentScreen(
 
                 Spacer(Modifier.height(6.dp))
 
-                OutlinedButton(
-                    onClick = onBackToChat,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("กลับไปที่แชท", fontSize = 13.sp)
-                }
             }
         }
     ) { innerPadding ->

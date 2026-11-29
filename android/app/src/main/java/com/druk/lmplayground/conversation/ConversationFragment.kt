@@ -1324,17 +1324,59 @@ documentPendingRemoval?.let { doc ->
                     }
 
                 if (showCodeWorkspace) {
-                    CodeAgentScreen(
-                        viewModel = codeAgentViewModel,
-                        onOpenDrawer = {
-                            if (showPermanent) {
-                                showCodeWorkspace = false
-                            } else {
-                                scope.launch { drawerState.open() }
-                            }
-                        },
-                        onBackToChat = { showCodeWorkspace = false }
-                    )
+                    val codeDrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+                    val codeDrawerScope = rememberCoroutineScope()
+                    ModalNavigationDrawer(
+                        drawerState = codeDrawerState,
+                        drawerContent = {
+                            SessionListDrawer(
+                                sessions = viewModel.sessions.observeAsState(emptyList()).value,
+                                currentSessionId = viewModel.currentSessionId.observeAsState().value,
+                                onSessionSelected = { sid ->
+                                    codeDrawerScope.launch { codeDrawerState.close() }
+                                    showCodeWorkspace = false
+                                    viewModel.loadSession(sid)
+                                },
+                                onDeleteSession = { sid -> viewModel.deleteSession(sid) },
+                                onRenameSession = { sid, title -> viewModel.renameSession(sid, title) },
+                                onPinSession = { sid, pinned -> viewModel.pinSession(sid, pinned) },
+                                onSettingsClicked = {
+                                    codeDrawerScope.launch { codeDrawerState.close() }
+                                    showCodeWorkspace = false
+                                    if (findNavController().currentDestination?.id == R.id.nav_home) {
+                                        findNavController().navigate(R.id.action_home_to_settings)
+                                    }
+                                },
+                                onModelsClicked = {
+                                    codeDrawerScope.launch { codeDrawerState.close() }
+                                    showCodeWorkspace = false
+                                    if (findNavController().currentDestination?.id == R.id.nav_home) {
+                                        findNavController().navigate(R.id.action_home_to_models)
+                                    }
+                                },
+                                onCodeClicked = {
+                                    codeDrawerScope.launch { codeDrawerState.close() }
+                                },
+                                onNewChatClicked = {
+                                    codeDrawerScope.launch { codeDrawerState.close() }
+                                    showCodeWorkspace = false
+                                    viewModel.newConversation()
+                                }
+                            )
+                        }
+                    ) {
+                        CodeAgentScreen(
+                            viewModel = codeAgentViewModel,
+                            onOpenDrawer = {
+                                if (showPermanent) {
+                                    showCodeWorkspace = false
+                                } else {
+                                    codeDrawerScope.launch { codeDrawerState.open() }
+                                }
+                            },
+                            onBackToChat = { showCodeWorkspace = false }
+                        )
+                    }
                 }
                     VoiceConversationOverlay(
                         visible = showVoiceMode, isModelReady = isModelReady == true, modelName = modelInfo?.name,
