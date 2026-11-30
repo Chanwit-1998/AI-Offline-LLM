@@ -104,10 +104,6 @@ import dev.chrisbanes.haze.rememberHazeState
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.druk.ai_offline_llm.cartridge.*
-import com.druk.ai_offline_llm.code.ui.CodeAgentScreen
-import com.druk.ai_offline_llm.code.viewmodel.CodeAgentViewModel
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 
 import com.druk.ai_offline_llm.dictation.DictationState
 import kotlinx.coroutines.launch
@@ -119,9 +115,6 @@ class ConversationFragment : Fragment() {
 
     private var attachedImageUri = mutableStateOf<Uri?>(null)
 
-    // Destination of an in-flight camera capture. Kept as both a Uri (handed to
-    // the camera app / set as the attachment) and a File (so we can check
-    // length() / delete() the temp without re-parsing the FileProvider Uri).
     private var pendingCaptureUri: Uri? = null
     private var pendingCaptureFile: File? = null
 
@@ -133,8 +126,6 @@ class ConversationFragment : Fragment() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            // The tap that asked is still "on" — no finger has to be held
-            // through the system dialog — so start the recording it wanted.
             viewModel.dictation.startListening()
         } else {
             viewModel.dictation.onMicReleased()
@@ -149,8 +140,6 @@ class ConversationFragment : Fragment() {
     private val pickMediaLauncher = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        // Picking a library image supersedes any unsent camera capture — drop its
-        // temp so the cache never holds more than the current attachment's file.
         if (uri != null) clearPendingCapture()
         attachedImageUri.value = uri
     }
@@ -159,38 +148,25 @@ class ConversationFragment : Fragment() {
         ActivityResultContracts.TakePicture()
     ) { success ->
         val file = pendingCaptureFile
-        // Gate on a non-empty file: some OEM camera apps report success but write
-        // nothing, and a 0-byte JPEG would silently degrade the turn to text-only.
         if (success && file != null && file.length() > 0L) {
-            // Keep pendingCaptureFile referenced so it can be pruned after the
-            // turn is sent / cleared / superseded (see clearPendingCapture).
             attachedImageUri.value = pendingCaptureUri
         } else {
             clearPendingCapture()
         }
     }
 
-    /** Delete the in-flight/last camera temp (if any) and forget it. */
     private fun clearPendingCapture() {
         runCatching { pendingCaptureFile?.delete() }
         pendingCaptureFile = null
         pendingCaptureUri = null
     }
 
-    // Document (RAG) attachment: OpenDocument (not GetContent) so the read
-    // grant can be persisted — indexing may start after a model download,
-    // and the chip reopens the original across app restarts.
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) viewModel.attachDocument(uri)
     }
 
-    /**
-     * Reopen an attached document's original file in the user's viewer.
-     * The stored grant is persistable but the file may be gone (deleted,
-     * provider removed) — every failure funnels into one toast.
-     */
     private fun openAttachedDocument(doc: com.druk.ai_offline_llm.data.RagDocumentEntity) {
         val uri = doc.sourceUri?.let(Uri::parse)
         if (uri == null) {
@@ -204,29 +180,15 @@ class ConversationFragment : Fragment() {
         try {
             startActivity(intent)
         } catch (_: Exception) {
-            // ActivityNotFound (no viewer) or SecurityException (grant/file
-            // revoked) — same user-facing outcome.
             Toast.makeText(requireContext(), R.string.document_source_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 
-    /**
-     * Capture a photo via the system camera app into a temp file under
-     * cacheDir/chat_images, then route the result through the same attachment
-     * path as the photo picker. No CAMERA permission is needed — the camera app
-     * does the capture and we only receive the written image.
-     */
     override fun onPause() {
         super.onPause()
-        // Android mutes the microphone for a background app, so end dictation
-        // rather than leave it recording silence until the duration cap.
         viewModel.dictation.onMicReleased()
     }
 
-    /**
-     * Begin dictation, asking for the microphone first if we don't have it.
-     * The permission callback starts the recording on grant.
-     */
     private fun startDictation() {
         val granted = ContextCompat.checkSelfPermission(
             requireContext(),
@@ -240,7 +202,6 @@ class ConversationFragment : Fragment() {
     }
 
     private fun launchCamera() {
-        // Drop any temp from a prior capture that was never sent.
         clearPendingCapture()
         val uri = try {
             val dir = File(requireContext().cacheDir, "chat_images").apply { mkdirs() }
@@ -265,17 +226,11 @@ class ConversationFragment : Fragment() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // The camera app is memory-heavy and frequently triggers our process
-        // death while it is foregrounded. Persist the pending capture destination
-        // so the result callback can still map back to the temp file on return.
         pendingCaptureFile?.let { outState.putString(KEY_PENDING_CAPTURE_FILE, it.absolutePath) }
     }
 
     override fun onResume() {
         super.onResume()
-        // After returning from the Tools screen (which marks the flag), hide the
-        // "Set up tools" button — re-checking here instead of on tap avoids the
-        // button visibly disappearing under the user's finger.
     }
 
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
@@ -286,7 +241,6 @@ class ConversationFragment : Fragment() {
     ): View = ComposeView(inflater.context).apply {
         layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT)
 
-        // Recover a capture that was in flight when the process was killed.
         savedInstanceState?.getString(KEY_PENDING_CAPTURE_FILE)?.let { path ->
             val file = File(path)
             pendingCaptureFile = file
@@ -305,9 +259,6 @@ class ConversationFragment : Fragment() {
             val modelInfo by viewModel.loadedModel.observeAsState()
             val modelStatus by viewModel.loadedModelStatus.observeAsState()
             val supportsThinking by viewModel.supportsThinking.observeAsState(false)
-            // The chat switch follows measured behaviour: hidden for models that
-            // always reason, since "off" would be ignored. The params sheet still
-            // uses supportsThinking, because the thinking budget applies to them.
             val thinkingToggleable by viewModel.thinkingToggleable.observeAsState(false)
             val supportsToolCalling by viewModel.supportsToolCalling.observeAsState(false)
             val toolEnabledStates by viewModel.toolEnabledStates.observeAsState(emptyMap())
@@ -360,9 +311,6 @@ class ConversationFragment : Fragment() {
             val micOn by viewModel.dictation.micOn.observeAsState(false)
             val dictationTranscript by viewModel.dictation.transcript.observeAsState()
             val dictationError by viewModel.dictation.error.observeAsState()
-// Surface transient ViewModel errors (e.g. message-too-large)
-            // as Toasts. The ViewModel can't show UI directly, so we
-            // observe a one-shot LiveData and clear it after consumption.
             val toastContext = LocalContext.current
             LaunchedEffect(userError) {
                 val msg = userError ?: return@LaunchedEffect
@@ -384,14 +332,11 @@ class ConversationFragment : Fragment() {
                 viewModel.dictation.consumeError()
             }
 
-            // The model may have been downloaded (or deleted) since last time.
             LaunchedEffect(Unit) { viewModel.dictation.refreshModelAvailability() }
 
-            // Storage configuration state
             val isStorageConfigured by storageViewModel.isStorageConfigured.observeAsState(true)
             var showStorageSetupDialog by remember { mutableStateOf(false) }
 
-            // Migration state
             val pendingMigration by storageViewModel.pendingMigration.observeAsState()
             val migrationProgress by storageViewModel.migrationProgress.observeAsState()
 
@@ -401,20 +346,12 @@ class ConversationFragment : Fragment() {
                 val scope = rememberCoroutineScope()
                 val drawerState = rememberDrawerState(DrawerValue.Closed)
 
-                // "Follow the latest" flag for the message list. Hoisted here so
-                // the jump-to-bottom button (rendered at the root, above all
-                // chrome) can re-arm it. New messages re-enable following.
                 var piningBottom by remember { mutableStateOf(false) }
                 LaunchedEffect(messages.size) { piningBottom = true }
                 val jumpEnabled by remember {
                     derivedStateOf { scrollState.canScrollForward }
                 }
 
-                // Restore the pre-frost behavior: the top bar is flush (no
-                // tint/elevation) while the list is at the very top, and only
-                // frosts once content scrolls underneath it. Drive the haze
-                // effect's alpha from this so it fades in like the old M3
-                // container-color transition.
                 val isScrolled by remember {
                     derivedStateOf {
                         scrollState.firstVisibleItemIndex > 0 ||
@@ -428,64 +365,31 @@ class ConversationFragment : Fragment() {
 
                 val colorScheme = MaterialTheme.colorScheme
 
-                // Frosted-glass chrome: the message list scrolls full-bleed
-                // behind a translucent, blurred top bar and input dock. The
-                // shared HazeState links the source (the list) to the overlays.
-                // Real blur needs API 32+; on older devices Haze draws the
-                // fallbackTint scrim instead — kept near-opaque so the bars
-                // still read as solid chrome rather than washed-out content.
                 val hazeState = rememberHazeState()
                 val hazeStyle = HazeStyle(
-                    // The color sitting behind the blurred content (the chat
-                    // background painted on the root Box), so Haze composites the
-                    // gaps between message bubbles correctly.
                     backgroundColor = colorScheme.background,
-                    // Tint with a lighter "elevated surface" tone at fairly high
-                    // opacity. A low-alpha surface tint let the dark chat bleed
-                    // through and read darker than the old solid bars; this keeps
-                    // the chrome clearly lighter than the content (so it reads as
-                    // raised) while still showing the blur through it.
                     tints = listOf(HazeTint(colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))),
                     blurRadius = 24.dp,
                     noiseFactor = 0f,
                     fallbackTint = HazeTint(colorScheme.surfaceContainerHigh.copy(alpha = 0.97f))
                 )
 
-                // Only show the permanent sidebar when there's enough actual
-                // window width to comfortably fit master (320dp) + detail.
-                // At Medium (600-839dp), e.g. 7" tablet portrait or split-screen,
-                // the chat pane would be squeezed to ~280dp — worse than just
-                // hiding the sidebar behind a hamburger.
                 val widthSize = calculateWindowSizeClass(requireActivity()).widthSizeClass
                 val showPermanent = widthSize == WindowWidthSizeClass.Expanded
 
-                // Foldable book posture: if a vertical hinge is in the window,
-                // align the sidebar boundary with it so the seam between
-                // master/detail lands on the crease instead of arbitrarily
-                // bisecting one display. Fall back to 320dp on flat devices.
                 val hingeWidth = com.druk.ai_offline_llm.util.rememberHingeWidthDp(requireActivity())
                 val sidebarWidth = if (hingeWidth != androidx.compose.ui.unit.Dp.Unspecified) {
-                    // Clamp the lower bound so the master pane doesn't shrink
-                    // below the comfortable 320dp the rest of the UI expects.
                     maxOf(320.dp, hingeWidth)
                 } else {
                     320.dp
                 }
 
-                // The bar paints no container of its own — the frosted blur
-                // behind it provides the separation, so both the resting and
-                // scrolled container colors are transparent.
                 val topBarColors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = Color.Transparent,
                     scrolledContainerColor = Color.Transparent
                 )
                 val inputFocusRequester = remember { FocusRequester() }
 
-                // Measured heights of the floating top bar and bottom dock,
-                // fed back into the list as content padding (so the first/last
-                // messages clear the chrome) and as the float offset for the
-                // jump-to-bottom / model-hint buttons. The bottom value tracks
-                // the dock as it grows with multi-line text and the keyboard.
                 val density = LocalDensity.current
                 var topBarHeightPx by remember { mutableIntStateOf(0) }
                 var bottomBarHeightPx by remember { mutableIntStateOf(0) }
@@ -493,7 +397,6 @@ class ConversationFragment : Fragment() {
                 val bottomBarHeight = with(density) { bottomBarHeightPx.toDp() }
                 var modelReport by remember { mutableStateOf<String?>(null) }
 
-                // When model finishes loading, jump to bottom and open keyboard
                 LaunchedEffect(isModelReady) {
                     if (isModelReady) {
                         val lastIndex = scrollState.layoutInfo.totalItemsCount - 1
@@ -504,7 +407,6 @@ class ConversationFragment : Fragment() {
                     }
                 }
 
-                // รับค่าการสลับโมเดลจากหน้า "โมเดล AI" หรือการใช้บุคลิกจากหน้า "ทักษะและบุคลิก AI"
                 val navBackStackEntry = remember { findNavController().currentBackStackEntry }
                 val selectedModelFromScreen by (
                     navBackStackEntry?.savedStateHandle
@@ -579,16 +481,10 @@ class ConversationFragment : Fragment() {
                     }
                 }
 
-                // Check if storage is configured on first launch
                 LaunchedEffect(Unit) {
                     storageViewModel.checkStorageConfigured()
                 }
 
-                
-
-                
-
-                // Migration confirmation dialog
                 pendingMigration?.let { migration ->
                     val totalSize = migration.modelsToMigrate.sumOf { it.sizeBytes }
                     val sizeFormatted = android.text.format.Formatter.formatFileSize(context, totalSize)
@@ -620,10 +516,9 @@ class ConversationFragment : Fragment() {
                     )
                 }
 
-                // Migration progress dialog
                 migrationProgress?.let { progress ->
                     AlertDialog(
-                        onDismissRequest = { /* Cannot dismiss while migrating */ },
+                        onDismissRequest = { },
                         title = { Text(stringResource(R.string.migrating_models)) },
                         text = {
                             Column(
@@ -644,9 +539,6 @@ class ConversationFragment : Fragment() {
                     )
                 }
 
-                // Document Q&A needs the embedding model on disk — offer the
-                // one-time download; the picked document stays pending and
-                // indexes automatically once the download lands.
                 embeddingModelPrompt?.let {
                     val embeddingModel = ModelInfoProvider.embeddingModel
                     AlertDialog(
@@ -673,7 +565,8 @@ class ConversationFragment : Fragment() {
                         }
                     )
                 }
-documentPendingRemoval?.let { doc ->
+
+                documentPendingRemoval?.let { doc ->
                     AlertDialog(
                         onDismissRequest = { documentPendingRemoval = null },
                         title = { Text(stringResource(R.string.remove_document_title)) },
@@ -736,26 +629,7 @@ documentPendingRemoval?.let { doc ->
                         }
                     )
                 }
-
                 var showVoiceMode by rememberSaveable { mutableStateOf(false) }
-                var showCodeWorkspace by rememberSaveable { mutableStateOf(false) }
-                val appForCode = requireActivity().application
-                val codeAgentViewModel = remember(appForCode) {
-                    ViewModelProvider(
-                        requireActivity(),
-                        object : ViewModelProvider.Factory {
-                            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                                @Suppress("UNCHECKED_CAST")
-                                return CodeAgentViewModel(
-                                    application = appForCode,
-                                    llmCaller = { sysPrompt, hist ->
-                                        viewModel.completeCodeAgentPrompt(sysPrompt, hist)
-                                    }
-                                ) as T
-                            }
-                        }
-                    )[CodeAgentViewModel::class.java]
-                }
                 if (showParamsSheet) {
                     GenerationParamsSheet(
                         params = generationParams,
@@ -781,29 +655,16 @@ documentPendingRemoval?.let { doc ->
                 }
 
                 val mainContent: @Composable () -> Unit = {
-                    // Picker sits just above the composer. Visible only when:
-                    //   - model is ready
-                    //   - chat is empty
-                    //   - library has entries
-                    //   - the session has no prompt selected yet
                     val pickerVisible = isModelReady &&
                         messages.isEmpty() &&
                         recentSystemPrompts.isNotEmpty() &&
                         systemPrompt.isEmpty()
 
-                    // Surface restores what the old Scaffold provided: it paints
-                    // the chat background AND propagates the correct content
-                    // color (onBackground) to descendants. A bare Box leaves text
-                    // at the default LocalContentColor (black). It's also the base
-                    // the frosted bars blur over.
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = colorScheme.background
                     ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // ---- Background (haze source): full-bleed content the
-                        // frosted bars blur. Content padding keeps the first and
-                        // last messages clear of the floating chrome.
                         if (modelInfo == null && messages.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -849,8 +710,6 @@ documentPendingRemoval?.let { doc ->
                                 onTokenCountClicked = {
                                     modelReport = viewModel.getReport()
                                 },
-                                // Edit / regenerate run the model; branching
-                                // only needs a saved chat to copy.
                                 onEditMessage = if (isModelReady == true) {
                                     { msg, text -> viewModel.editMessage(msg.id, text) }
                                 } else null,
@@ -872,7 +731,6 @@ documentPendingRemoval?.let { doc ->
                             }
                         }
 
-                        // ---- Frosted top bar, floating over the content ----
                         ConversationBar(
                             modelInfo = modelInfo,
                             modelStatus = modelStatus,
@@ -908,13 +766,9 @@ documentPendingRemoval?.let { doc ->
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .onSizeChanged { topBarHeightPx = it.height }
-                                // Fade the frost in as content scrolls under the
-                                // bar; flush (no tint/elevation) at the top.
                                 .hazeEffect(hazeState, hazeStyle) { alpha = topBarFrost }
                                 .drawWithContent {
                                     drawContent()
-                                    // Model-loading progress hairline along the
-                                    // bar's bottom edge.
                                     val strokeWidth = 2.dp.toPx()
                                     val y = size.height - strokeWidth / 2f
                                     drawLine(
@@ -926,17 +780,11 @@ documentPendingRemoval?.let { doc ->
                                 }
                         )
 
-                        // ---- Bottom dock (picker + frosted input) ----
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .onSizeChanged { bottomBarHeightPx = it.height }
                         ) {
-                            // On pick: the picker row handles its own flight
-                            // animation per-card, then fires onPick — which flips
-                            // the visibility gate. Exit uses ExitTransition.None
-                            // so the row disappears immediately after the card
-                            // finishes flying (no double-animation).
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = pickerVisible,
                                 enter = androidx.compose.animation.fadeIn(
@@ -1030,19 +878,12 @@ documentPendingRemoval?.let { doc ->
                                         viewModel.dictation.onMicReleased()
                                         return@UserInput
                                     }
-                                    // Already fetching: the ring around the mic
-                                    // is the answer, not the dialog again.
                                     viewModel.dictation.onMicPressed()
-                                    // Check on every tap rather than trusting
-                                    // the cached flag: the model may have
-                                    // finished downloading (or been deleted)
-                                    // since the screen was composed.
                                     viewLifecycleOwner.lifecycleScope.launch {
                                         if (viewModel.dictation.isModelAvailable()) {
                                             startDictation()
                                         } else {
                                             viewModel.dictation.onMicReleased()
-                                            
                                         }
                                     }
                                 },
@@ -1057,15 +898,11 @@ documentPendingRemoval?.let { doc ->
                                         Message("User", content),
                                         imageUri = imageUri
                                     )
-                                    // addMessage has already copied the capture into
-                                    // filesDir (synchronous persist); drop the cache temp.
                                     clearPendingCapture()
                                 },
                                 onCancelClicked = {
                                     viewModel.cancelGeneration()
                                 },
-                                // let this element handle the padding so that the
-                                // frost extends behind the navigation bar
                                 resetScroll = {
                                     scope.launch {
                                         val lastIndex = scrollState.layoutInfo.totalItemsCount - 1
@@ -1077,9 +914,6 @@ documentPendingRemoval?.let { doc ->
                             )
                         }
 
-                        // Jump-to-bottom: rendered last so it sits above all the
-                        // chrome with both a frosted background and a real
-                        // elevation shadow. Hidden while the model hint is up.
                         JumpToBottom(
                             enabled = jumpEnabled &&
                                 sessionModelHint == null &&
@@ -1098,11 +932,6 @@ documentPendingRemoval?.let { doc ->
                             hazeStyle = hazeStyle
                         )
 
-                        // Frosted model picker — kept inside the chat Box (and
-                        // drawn last) so its glass blurs the message list behind
-                        // it. A separate Dialog window couldn't be blurred by
-                        // Haze. The overlay already fills the chat pane, so no
-                        // chatPaneStartOffset is needed.
                         if (models.isNotEmpty() && models.any { it.isDownloaded }) {
                             SelectModelDialog(
                                 models = models,
@@ -1131,9 +960,6 @@ documentPendingRemoval?.let { doc ->
                                     showParamsSheet = true
                                 },
                                 onBrowseModels = {
-                                    // Guard against NavController throwing IllegalArgumentException
-                                    // when the user double-taps or another navigation moved us
-                                    // off nav_home before this callback fired.
                                     val nav = findNavController()
                                     if (nav.currentDestination?.id == R.id.nav_home) {
                                         nav.navigate(R.id.action_home_to_models)
@@ -1147,13 +973,8 @@ documentPendingRemoval?.let { doc ->
                     }
                     }
 
-                    // Models exist but none are downloaded → jump straight to the
-                    // Models screen. (When some are downloaded, the frosted picker
-                    // overlay inside the chat Box above handles it.) The
-                    // session-info dialog stays a plain platform dialog.
                     if (models.isNotEmpty()) {
                         if (models.none { it.isDownloaded }) {
-                            // No downloaded models - go directly to Models screen
                             LaunchedEffect(Unit) {
                                 viewModel.resetModelList()
                                 if (findNavController().currentDestination?.id == R.id.nav_home) {
@@ -1228,9 +1049,6 @@ documentPendingRemoval?.let { doc ->
                                         findNavController().navigate(R.id.action_home_to_ai_skills)
                                     }
                                 },
-                                onCodeClicked = {
-                                    showCodeWorkspace = true
-                                },
                                 onSettingsClicked = {
                                     if (findNavController().currentDestination?.id == R.id.nav_home) {
                                         findNavController().navigate(R.id.action_home_to_settings)
@@ -1296,12 +1114,6 @@ documentPendingRemoval?.let { doc ->
                                         }
                                     }
                                 },
-                                onCodeClicked = {
-                                    scope.launch {
-                                        drawerState.close()
-                                        showCodeWorkspace = true
-                                    }
-                                },
                                 onSettingsClicked = {
                                     scope.launch {
                                         drawerState.close()
@@ -1322,62 +1134,6 @@ documentPendingRemoval?.let { doc ->
                     LaunchedEffect(showVoiceMode) {
                         viewModel.dictation.continuousMode = showVoiceMode
                     }
-
-                if (showCodeWorkspace) {
-                    val codeDrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-                    val codeDrawerScope = rememberCoroutineScope()
-                    ModalNavigationDrawer(
-                        drawerState = codeDrawerState,
-                        drawerContent = {
-                            SessionListDrawer(
-                                sessions = viewModel.sessions.observeAsState(emptyList()).value,
-                                currentSessionId = viewModel.currentSessionId.observeAsState().value,
-                                onSessionSelected = { sid ->
-                                    codeDrawerScope.launch { codeDrawerState.close() }
-                                    showCodeWorkspace = false
-                                    viewModel.loadSession(sid)
-                                },
-                                onDeleteSession = { sid -> viewModel.deleteSession(sid) },
-                                onRenameSession = { sid, title -> viewModel.renameSession(sid, title) },
-                                onPinSession = { sid, pinned -> viewModel.pinSession(sid, pinned) },
-                                onSettingsClicked = {
-                                    codeDrawerScope.launch { codeDrawerState.close() }
-                                    showCodeWorkspace = false
-                                    if (findNavController().currentDestination?.id == R.id.nav_home) {
-                                        findNavController().navigate(R.id.action_home_to_settings)
-                                    }
-                                },
-                                onModelsClicked = {
-                                    codeDrawerScope.launch { codeDrawerState.close() }
-                                    showCodeWorkspace = false
-                                    if (findNavController().currentDestination?.id == R.id.nav_home) {
-                                        findNavController().navigate(R.id.action_home_to_models)
-                                    }
-                                },
-                                onCodeClicked = {
-                                    codeDrawerScope.launch { codeDrawerState.close() }
-                                },
-                                onNewChatClicked = {
-                                    codeDrawerScope.launch { codeDrawerState.close() }
-                                    showCodeWorkspace = false
-                                    viewModel.newConversation()
-                                }
-                            )
-                        }
-                    ) {
-                        CodeAgentScreen(
-                            viewModel = codeAgentViewModel,
-                            onOpenDrawer = {
-                                if (showPermanent) {
-                                    showCodeWorkspace = false
-                                } else {
-                                    codeDrawerScope.launch { codeDrawerState.open() }
-                                }
-                            },
-                            onBackToChat = { showCodeWorkspace = false }
-                        )
-                    }
-                }
                     VoiceConversationOverlay(
                         visible = showVoiceMode, isModelReady = isModelReady == true, modelName = modelInfo?.name,
                         isGenerating = isGenerating == true, messages = messages, micOn = micOn,

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
@@ -83,7 +82,6 @@ fun SessionListDrawer(
     onModelStoreClicked: () -> Unit = {},
     onCartridgeStoreClicked: () -> Unit = {},
     onAiSkillsClicked: () -> Unit = {},
-    onCodeClicked: () -> Unit = {},
     onNewChatClicked: () -> Unit = {}
 ) {
     ModalDrawerSheet(
@@ -99,7 +97,6 @@ fun SessionListDrawer(
             onPinSession = onPinSession,
             onModelsClicked = onModelsClicked,
             onAiSkillsClicked = onAiSkillsClicked,
-            onCodeClicked = onCodeClicked,
             onSettingsClicked = onSettingsClicked,
             onNewChatClicked = onNewChatClicked
         )
@@ -119,7 +116,6 @@ fun PermanentSessionList(
     onModelStoreClicked: () -> Unit = {},
     onCartridgeStoreClicked: () -> Unit = {},
     onAiSkillsClicked: () -> Unit = {},
-    onCodeClicked: () -> Unit = {},
     onNewChatClicked: () -> Unit = {},
     width: Dp = 320.dp
 ) {
@@ -145,7 +141,6 @@ fun PermanentSessionList(
                 onPinSession = onPinSession,
                 onModelsClicked = onModelsClicked,
                 onAiSkillsClicked = onAiSkillsClicked,
-                onCodeClicked = onCodeClicked,
                 onSettingsClicked = onSettingsClicked,
                 onNewChatClicked = onNewChatClicked,
                 compact = true,
@@ -165,7 +160,6 @@ private fun SessionListContent(
     onPinSession: (String, Boolean) -> Unit,
     onModelsClicked: () -> Unit,
     onAiSkillsClicked: () -> Unit,
-    onCodeClicked: () -> Unit,
     onSettingsClicked: () -> Unit,
     onNewChatClicked: () -> Unit,
     compact: Boolean = false
@@ -222,12 +216,6 @@ private fun SessionListContent(
                 icon = Icons.Outlined.Settings,
                 title = stringResource(R.string.settings),
                 onClick = onSettingsClicked
-            )
-
-            DrawerNavMenuItem(
-                icon = Icons.Outlined.Code,
-                title = "Code",
-                onClick = onCodeClicked
             )
         }
 
