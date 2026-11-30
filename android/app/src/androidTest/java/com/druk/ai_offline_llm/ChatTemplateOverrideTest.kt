@@ -49,7 +49,7 @@ class ChatTemplateOverrideTest {
         """.trimIndent()
 
         /** Markup meaning "the model tried to call a tool". */
-        val TOOL_MARKUP = Regex("""<tool_call\b|"name"\s*:\s*"web_search"""")
+        val TOOL_MARKUP = Regex("<tool_call\\b|\"name\"\\s*:\\s*\"web_search\"")
     }
 
     private var model: NativeLlamaModel? = null

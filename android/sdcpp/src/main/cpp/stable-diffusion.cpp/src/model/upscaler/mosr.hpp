@@ -1,27 +1,22 @@
 #ifndef __SD_MODEL_UPSCALER_MOSR_HPP__
 #define __SD_MODEL_UPSCALER_MOSR_HPP__
-
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
-
 #include "core/ggml_extend.h"
 #include "core/ggml_runner.h"
 #include "core/util.h"
 #include "model/common/ggml_block.hpp"
-
 /*
     ===================================    MoSR  ===================================
     References:
     https://github.com/umzi2/MoSR
     https://github.com/chaiNNer-org/spandrel/blob/main/libs/spandrel/spandrel/architectures/MoSR/__arch/mosr_arch.py
-
-    Only the PixelShuffle ("ps") upsampler is supported.
-*/
-
+    Only the PixelShuffle ("ps") upsampler is supported.*/
 struct MoSRConfig {
     int scale       = 4;
     int n_block     = 24;
@@ -30,12 +25,9 @@ struct MoSRConfig {
     int hidden      = 96;
     int conv_ch     = 64;
     int kernel_size = 7;
-
     bool is_valid() const {
-        // The upscaler feeds RGB tiles, so only 3-channel models are usable.
-        return in_ch == 3 && scale > 0 && n_block > 0 && conv_ch <= hidden;
+        // The upscaler feeds RGB tiles, so only 3-channel models are usable.        return in_ch == 3 && scale > 0 && n_block > 0 && conv_ch <= hidden;
     }
-
     static MoSRConfig detect_from_weights(const String2TensorStorage& tensor_storage_map,
                                           const std::string& prefix = "") {
         MoSRConfig config;
@@ -47,17 +39,14 @@ struct MoSRConfig {
             }
             return &iter->second;
         };
-
         const TensorStorage* first = find_weight("gblocks.0.weight");
         const TensorStorage* fc1   = find_weight("gblocks.1.fc1.weight");
         const TensorStorage* conv  = find_weight("gblocks.1.conv.weight");
         const TensorStorage* up    = find_weight("upsampler.0.weight");
         if (first == nullptr || fc1 == nullptr || conv == nullptr || up == nullptr) {
-            // Missing tensors, or the unsupported "gps"/"dys" upsamplers.
-            config.n_block = 0;
+            // Missing tensors, or the unsupported "gps"/"dys" upsamplers.            config.n_block = 0;
             return config;
         }
-
         int seq_len                      = 0;
         const std::string gblocks_prefix = prefix.empty() ? "gblocks." : prefix + ".gblocks.";
         for (const auto& [name, _] : tensor_storage_map) {
@@ -74,7 +63,6 @@ struct MoSRConfig {
             } catch (...) {
             }
         }
-
         // gblocks = [conv_in, n_block x GatedCNNBlock, conv, Mish, conv, Mish, conv_1x1]
         config.n_block     = seq_len - 6;
         config.in_ch       = (int)first->ne[2];
@@ -86,7 +74,6 @@ struct MoSRConfig {
         if (config.scale * config.scale * config.in_ch != up->ne[3]) {
             config.scale = 0;
         }
-
         LOG_VERBOSE("mosr: scale = %d, n_block = %d, in_ch = %d, dim = %d, hidden = %d, conv_ch = %d, kernel_size = %d",
                     config.scale,
                     config.n_block,
@@ -98,59 +85,46 @@ struct MoSRConfig {
         return config;
     }
 };
-
 static inline ggml_tensor* mosr_mish(ggml_context* ctx, ggml_tensor* x) {
     return ggml_mul(ctx, x, ggml_tanh(ctx, ggml_softplus(ctx, x)));
 }
-
 class MoSRLayerNorm2d : public UnaryBlock {
 protected:
     int64_t channels;
-
     void init_params(ggml_context* ctx, const String2TensorStorage& tensor_storage_map = {}, const std::string prefix = "") override {
         params["weight"] = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, channels);
         params["bias"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, channels);
     }
-
 public:
     explicit MoSRLayerNorm2d(int64_t channels)
         : channels(channels) {}
-
     ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) override {
-        // [N, C, H, W] -> [N, H, W, C] so the norm reduces over channels.
-        x = ggml_ext_cont(ctx, ggml_permute(ctx->ggml_ctx, x, 1, 2, 0, 3));
+        // [N, C, H, W] -> [N, H, W, C] so the norm reduces over channels.        x = ggml_ext_cont(ctx, ggml_permute(ctx->ggml_ctx, x, 1, 2, 0, 3));
         x = ggml_ext_layer_norm(ctx, x, params["weight"], params["bias"], 1e-6f);
         return ggml_ext_cont(ctx, ggml_permute(ctx->ggml_ctx, x, 2, 0, 1, 3));
     }
 };
-
 class MoSRDepthwiseConv2d : public UnaryBlock {
 protected:
     int64_t channels;
     int kernel_size;
-
     void init_params(ggml_context* ctx, const String2TensorStorage& tensor_storage_map = {}, const std::string prefix = "") override {
-        // The direct depthwise kernels of the CUDA and Vulkan backends need an F32 kernel.
-        params["weight"] = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, kernel_size, kernel_size, 1, channels);
+        // The direct depthwise kernels of the CUDA and Vulkan backends need an F32 kernel.        params["weight"] = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, kernel_size, kernel_size, 1, channels);
         params["bias"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, channels);
     }
-
 public:
     MoSRDepthwiseConv2d(int64_t channels, int kernel_size)
         : channels(channels), kernel_size(kernel_size) {}
-
     ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) override {
         const int pad = kernel_size / 2;
         return ggml_ext_conv_2d_grouped(ctx, ggml_ext_cont(ctx, x), params["weight"], params["bias"], channels,
                                         1, 1, pad, pad, 1, 1, true);
     }
 };
-
 class MoSRGatedCNNBlock : public GGMLBlock {
 protected:
     int hidden;
     int conv_ch;
-
 public:
     MoSRGatedCNNBlock(int dim, int hidden, int conv_ch, int kernel_size)
         : hidden(hidden), conv_ch(conv_ch) {
@@ -159,7 +133,6 @@ public:
         blocks["conv"] = std::shared_ptr<GGMLBlock>(new MoSRDepthwiseConv2d(conv_ch, kernel_size));
         blocks["fc2"]  = std::shared_ptr<GGMLBlock>(new Conv2d(hidden, dim, {3, 3}, {1, 1}, {1, 1}));
     }
-
     ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
         // x: [n, dim, h, w]
         // return: [n, dim, h, w]
@@ -167,9 +140,7 @@ public:
         auto fc1  = std::dynamic_pointer_cast<Conv2d>(blocks["fc1"]);
         auto conv = std::dynamic_pointer_cast<MoSRDepthwiseConv2d>(blocks["conv"]);
         auto fc2  = std::dynamic_pointer_cast<Conv2d>(blocks["fc2"]);
-
         auto h = fc1->forward(ctx, norm->forward(ctx, x));
-
         auto channel_view = [&](int64_t offset, int64_t count) {
             return ggml_view_4d(ctx->ggml_ctx, h, h->ne[0], h->ne[1], count, h->ne[3],
                                 h->nb[1], h->nb[2], h->nb[3], offset * h->nb[2]);
@@ -180,13 +151,11 @@ public:
         if (hidden > conv_ch) {
             c = ggml_concat(ctx->ggml_ctx, ggml_ext_cont(ctx, i), c, 2);
         }
-
         h = ggml_mul(ctx->ggml_ctx, c, mosr_mish(ctx->ggml_ctx, ggml_ext_cont(ctx, g)));
         h = mosr_mish(ctx->ggml_ctx, fc2->forward(ctx, h));
         return ggml_add(ctx->ggml_ctx, h, ggml_scale_bias(ctx->ggml_ctx, x, 1.f, -0.5f));
     }
 };
-
 class MoSRConvBlock : public GGMLBlock {
 public:
     MoSRConvBlock(int in_ch, int out_ch) {
@@ -194,26 +163,21 @@ public:
         blocks["block.2"] = std::shared_ptr<GGMLBlock>(new Conv2d(out_ch, out_ch, {3, 3}, {1, 1}, {1, 1}));
         blocks["conv11"]  = std::shared_ptr<GGMLBlock>(new Conv2d(in_ch, out_ch, {1, 1}));
     }
-
     ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
         auto conv0  = std::dynamic_pointer_cast<Conv2d>(blocks["block.0"]);
         auto conv2  = std::dynamic_pointer_cast<Conv2d>(blocks["block.2"]);
         auto conv11 = std::dynamic_pointer_cast<Conv2d>(blocks["conv11"]);
-
         auto out = mosr_mish(ctx->ggml_ctx, conv0->forward(ctx, x));
         out      = mosr_mish(ctx->ggml_ctx, conv2->forward(ctx, out));
         return ggml_add(ctx->ggml_ctx, out, conv11->forward(ctx, x));
     }
 };
-
 class MoSRNet : public GGMLBlock {
 protected:
     MoSRConfig config;
-
     static std::string gblock_name(int idx) {
         return "gblocks." + std::to_string(idx);
     }
-
     // torch.nn.PixelShuffle: [n, c*r*r, h, w] -> [n, c, h*r, w*r]
     static ggml_tensor* pixel_shuffle(ggml_context* ctx, ggml_tensor* x, int r) {
         const int64_t w = x->ne[0];
@@ -226,13 +190,11 @@ protected:
         x               = ggml_cont(ctx, ggml_permute(ctx, x, 0, 2, 1, 3));  // [n*c, h, r, w*r]
         return ggml_reshape_4d(ctx, x, r * w, r * h, c, n);
     }
-
 public:
     explicit MoSRNet(MoSRConfig config)
         : config(std::move(config)) {
         const int dim = this->config.dim;
         const int nb  = this->config.n_block;
-
         blocks[gblock_name(0)] = std::shared_ptr<GGMLBlock>(new Conv2d(this->config.in_ch, dim, {3, 3}, {1, 1}, {1, 1}));
         for (int i = 1; i <= nb; i++) {
             blocks[gblock_name(i)] = std::shared_ptr<GGMLBlock>(new MoSRGatedCNNBlock(dim,
@@ -250,7 +212,6 @@ public:
                                                                             {1, 1},
                                                                             {1, 1}));
     }
-
     ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
         // x: [n, in_ch, h, w]
         // return: [n, in_ch, h*scale, w*scale]
@@ -261,10 +222,8 @@ public:
         auto conv_out  = std::dynamic_pointer_cast<Conv2d>(blocks[gblock_name(nb + 5)]);
         auto shortcut  = std::dynamic_pointer_cast<MoSRConvBlock>(blocks["shortcut"]);
         auto upsampler = std::dynamic_pointer_cast<Conv2d>(blocks["upsampler.0"]);
-
         auto skip = shortcut->forward(ctx, x);
         sd::ggml_graph_cut::mark_graph_cut(skip, "mosr.shortcut", "skip");
-
         auto feat = conv_in->forward(ctx, x);
         sd::ggml_graph_cut::mark_graph_cut(feat, "mosr.prelude", "feat");
         for (int i = 1; i <= nb; i++) {
@@ -277,17 +236,14 @@ public:
         feat = conv_out->forward(ctx, feat);
         feat = ggml_add(ctx->ggml_ctx, feat, ggml_scale_bias(ctx->ggml_ctx, skip, 1.f, -0.5f));
         sd::ggml_graph_cut::mark_graph_cut(feat, "mosr.body.out", "feat");
-
         auto out = pixel_shuffle(ctx->ggml_ctx, upsampler->forward(ctx, feat), config.scale);
         sd::ggml_graph_cut::mark_graph_cut(out, "mosr.final", "out");
         return out;
     }
 };
-
 struct MoSR : public GGMLRunner {
     MoSRConfig config;
     std::unique_ptr<MoSRNet> mosr_net;
-
     MoSR(ggml_backend_t backend,
          const String2TensorStorage& tensor_storage_map      = {},
          std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
@@ -299,32 +255,26 @@ struct MoSR : public GGMLRunner {
         mosr_net = std::make_unique<MoSRNet>(config);
         mosr_net->init(params_ctx, tensor_storage_map, "");
     }
-
     std::string get_desc() override {
         return "mosr";
     }
-
     void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors) {
         if (!mosr_net) {
             return;
         }
-
         mosr_net->get_param_tensors(tensors);
     }
-
     ggml_cgraph* build_graph(const sd::Tensor<float>& x_tensor) {
         if (!mosr_net)
             return nullptr;
         constexpr int kGraphNodes = 1 << 16;  // 65k
         ggml_cgraph* gf           = new_graph_custom(kGraphNodes);
         ggml_tensor* x            = make_input(x_tensor);
-
         auto runner_ctx  = get_context();
         ggml_tensor* out = mosr_net->forward(&runner_ctx, x);
         ggml_build_forward_expand(gf, out);
         return gf;
     }
-
     sd::Tensor<float> compute(const int n_threads,
                               const sd::Tensor<float>& x) {
         auto get_graph = [&]() -> ggml_cgraph* { return build_graph(x); };
@@ -332,5 +282,4 @@ struct MoSR : public GGMLRunner {
         return result;
     }
 };
-
 #endif  // __SD_MODEL_UPSCALER_MOSR_HPP__
