@@ -1,6 +1,8 @@
 package com.druk.ai_offline_llm.models
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -8,17 +10,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,17 +33,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.druk.ai_offline_llm.R
 import com.druk.ai_offline_llm.cartridge.AiCartridge
 import com.druk.ai_offline_llm.cartridge.CartridgeDetailDialog
 import com.druk.ai_offline_llm.cartridge.CartridgeManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.druk.ai_offline_llm.cartridge.CartridgeStoreScreen
 import com.druk.ai_offline_llm.conversation.GenerationParams
 import com.druk.ai_offline_llm.data.SystemPromptEntity
@@ -125,7 +119,19 @@ fun ModelConfigBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -136,7 +142,7 @@ fun ModelConfigBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                    .padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -152,33 +158,43 @@ fun ModelConfigBottomSheet(
                         if (isActiveModel) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                shape = CircleShape,
+                                color = Color(0xFF1F6F3A).copy(alpha = 0.14f),
+                                contentColor = Color(0xFF1F6F3A)
                             ) {
                                 Text(
                                     text = "กำลังใช้งาน",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
                     Text(
-                        text = "ตั้งค่าแยกอิสระเฉพาะโมเดลนี้ (${model.filename})",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "ตั้งค่าเฉพาะโมเดล • ${model.filename}",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
-                IconButton(onClick = { showResetConfirm = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.RestartAlt,
-                        contentDescription = "รีเซ็ตค่าโมเดลนี้",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    onClick = { showResetConfirm = true },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.RestartAlt,
+                            contentDescription = "รีเซ็ตค่าโมเดลนี้",
+                            modifier = Modifier.size(19.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -196,8 +212,8 @@ fun ModelConfigBottomSheet(
                         .fillMaxWidth()
                         .heightIn(max = maxTabHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text("ความละเอียดภาพ (Resolution)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -205,14 +221,21 @@ fun ModelConfigBottomSheet(
                             384 to "384×384 (เร็วพิเศษ ~2x)",
                             512 to "512×512 (มาตรฐานคมชัด)"
                         ).forEach { (res, label) ->
-                            FilterChip(
-                                selected = imgSettings.resolution == res,
+                            val selected = imgSettings.resolution == res
+                            Surface(
                                 onClick = {
                                     imgSettings = imgSettings.copy(resolution = res)
                                     com.druk.ai_offline_llm.conversation.ImageGenPrefsStore.save(context, model.filename, imgSettings)
                                 },
-                                label = { Text(label) }
-                            )
+                                shape = CircleShape,
+                                color = if (selected) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp)) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
 
@@ -224,43 +247,60 @@ fun ModelConfigBottomSheet(
                             .horizontalScroll(rememberScrollState())
                     ) {
                         com.druk.ai_offline_llm.conversation.IMAGE_STYLE_PRESETS.forEach { preset ->
-                            FilterChip(
-                                selected = imgSettings.styleId == preset.id,
+                            val selected = imgSettings.styleId == preset.id
+                            Surface(
                                 onClick = {
                                     imgSettings = imgSettings.copy(styleId = preset.id)
                                     com.druk.ai_offline_llm.conversation.ImageGenPrefsStore.save(context, model.filename, imgSettings)
                                 },
-                                label = { Text(preset.label) }
-                            )
+                                shape = CircleShape,
+                                color = if (selected) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
 
-                    Column {
-                        val stepLabel = if (imgSettings.steps == 0) "อัตโนมัติ (SDXS = 1 Step)" else "${imgSettings.steps} Steps"
-                        Text("จำนวนรอบวาด (Steps): $stepLabel", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Slider(
-                            value = imgSettings.steps.toFloat(),
-                            onValueChange = {
-                                imgSettings = imgSettings.copy(steps = it.roundToInt())
-                                com.druk.ai_offline_llm.conversation.ImageGenPrefsStore.save(context, model.filename, imgSettings)
-                            },
-                            valueRange = 0f..20f,
-                            steps = 19
-                        )
-                    }
-
-                    Column {
-                        val cfgLabel = if (imgSettings.cfgScale < 0f) "อัตโนมัติ (SDXS = 1.0)" else String.format("%.1f", imgSettings.cfgScale)
-                        Text("ความเข้มตามคำสั่ง (CFG Scale): $cfgLabel", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Slider(
-                            value = if (imgSettings.cfgScale < 0f) 1.0f else imgSettings.cfgScale,
-                            onValueChange = {
-                                val rounded = (it * 2f).roundToInt() / 2f
-                                imgSettings = imgSettings.copy(cfgScale = rounded)
-                                com.druk.ai_offline_llm.conversation.ImageGenPrefsStore.save(context, model.filename, imgSettings)
-                            },
-                            valueRange = 1.0f..12.0f
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val stepLabel = if (imgSettings.steps == 0) "อัตโนมัติ (1 Step)" else "${imgSettings.steps} Steps"
+                            ConfigSlider(
+                                label = "จำนวนรอบวาด (Steps)",
+                                value = imgSettings.steps.toFloat(),
+                                valueRange = 0f..20f,
+                                steps = 19,
+                                valueDisplay = stepLabel,
+                                onValueChange = {
+                                    imgSettings = imgSettings.copy(steps = it.roundToInt())
+                                    com.druk.ai_offline_llm.conversation.ImageGenPrefsStore.save(context, model.filename, imgSettings)
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            val cfgLabel = if (imgSettings.cfgScale < 0f) "อัตโนมัติ (1.0)" else String.format("%.1f", imgSettings.cfgScale)
+                            ConfigSlider(
+                                label = "ความเข้มตามคำสั่ง (CFG)",
+                                value = if (imgSettings.cfgScale < 0f) 1.0f else imgSettings.cfgScale,
+                                valueRange = 1.0f..12.0f,
+                                steps = 0,
+                                valueDisplay = cfgLabel,
+                                onValueChange = {
+                                    val rounded = (it * 2f).roundToInt() / 2f
+                                    imgSettings = imgSettings.copy(cfgScale = rounded)
+                                    com.druk.ai_offline_llm.conversation.ImageGenPrefsStore.save(context, model.filename, imgSettings)
+                                }
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -273,6 +313,7 @@ fun ModelConfigBottomSheet(
                         },
                         label = { Text("Seed (เว้นว่าง = สุ่มใหม่ทุกรอบ)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -286,6 +327,7 @@ fun ModelConfigBottomSheet(
                         label = { Text("Negative Prompt (สิ่งที่ไม่อยากให้มีในภาพ)") },
                         minLines = 2,
                         maxLines = 4,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -293,39 +335,40 @@ fun ModelConfigBottomSheet(
                 return@Column
             }
 
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent
+            // แถบเลือกหมวดตั้งค่าทรง Pill กระชับ
+            val toolsCount = profile.enabledTools.size
+            val tabs = listOf(
+                "พารามิเตอร์",
+                "คำสั่งระบบ",
+                if (toolsCount > 0) "เครื่องมือ ($toolsCount)" else "เครื่องมือ",
+                "ตลับความรู้"
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("พารามิเตอร์", maxLines = 1, softWrap = false) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("คำสั่งระบบ", maxLines = 1, softWrap = false) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = {
-                        val count = profile.enabledTools.size
+                tabs.forEachIndexed { idx, label ->
+                    val active = selectedTab == idx
+                    Surface(
+                        onClick = { selectedTab = idx },
+                        shape = CircleShape,
+                        color = if (active) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        contentColor = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
                         Text(
-                            if (count > 0) "เครื่องมือ ($count)" else "เครื่องมือ",
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
-                )
-                Tab(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    text = { Text("ตลับความรู้", maxLines = 1, softWrap = false) }
-                )
+                }
             }
-
             when (selectedTab) {
                 0 -> ModelParamsConfigTab(
                     params = profile.params,
@@ -424,157 +467,209 @@ private fun ModelParamsConfigTab(
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "โปรไฟล์ด่วน",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // การ์ดโปรไฟล์ด่วน
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            FilterChip(
-                selected = params.temperature <= 0.3f,
-                onClick = {
-                    onParamsChange(params.copy(temperature = 0.2f, topP = 0.9f, topK = 20, minP = 0.05f, repetitionPenalty = 1.1f))
-                },
-                label = { Text("แม่นยำ") },
-                modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = params.temperature in 0.6f..0.9f,
-                onClick = {
-                    onParamsChange(params.copy(temperature = 0.8f, topP = 0.95f, topK = 40, minP = 0.05f, repetitionPenalty = 1.1f))
-                },
-                label = { Text("สมดุล") },
-                modifier = Modifier.weight(1f)
-            )
-            FilterChip(
-                selected = params.temperature >= 1.1f,
-                onClick = {
-                    onParamsChange(params.copy(temperature = 1.3f, topP = 0.98f, topK = 80, minP = 0.02f, repetitionPenalty = 1.05f))
-                },
-                label = { Text("สร้างสรรค์") },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        ConfigSlider(
-            label = stringResource(R.string.context_size),
-            value = params.contextSize.toFloat(),
-            valueRange = contextMin.toFloat()..contextMax.toFloat(),
-            steps = (((contextMax - contextMin) / contextStep) - 1).coerceAtLeast(0),
-            valueDisplay = "${params.contextSize}",
-            onValueChange = {
-                val snapped = ((it / contextStep).roundToInt() * contextStep).coerceIn(contextMin, contextMax)
-                val newBudget = if (params.contextSize > 0) {
-                    (params.thinkingBudget.toLong() * snapped / params.contextSize).toInt().coerceIn(64, snapped)
-                } else snapped / 4
-                onParamsChange(params.copy(contextSize = snapped, thinkingBudget = newBudget))
-            }
-        )
-
-        if (supportsThinking) {
-            ConfigSlider(
-                label = stringResource(R.string.thinking_budget),
-                value = params.thinkingBudget.toFloat(),
-                valueRange = 64f..params.contextSize.toFloat(),
-                steps = 0,
-                valueDisplay = stringResource(R.string.tokens_value, params.thinkingBudget),
-                onValueChange = {
-                    val snapped = ((it / 64).roundToInt() * 64).coerceIn(64, params.contextSize)
-                    onParamsChange(params.copy(thinkingBudget = snapped))
-                }
-            )
-        }
-
-        ConfigSlider(
-            label = stringResource(R.string.temperature),
-            value = params.temperature,
-            valueRange = 0f..2f,
-            steps = 0,
-            valueDisplay = "%.2f".format(params.temperature),
-            onValueChange = { onParamsChange(params.copy(temperature = (it * 100).roundToInt() / 100f)) }
-        )
-
-        ConfigSlider(
-            label = stringResource(R.string.top_p),
-            value = params.topP,
-            valueRange = 0f..1f,
-            steps = 0,
-            valueDisplay = "%.2f".format(params.topP),
-            onValueChange = { onParamsChange(params.copy(topP = (it * 100).roundToInt() / 100f)) }
-        )
-
-        ConfigSlider(
-            label = stringResource(R.string.repetition_penalty),
-            value = params.repetitionPenalty,
-            valueRange = 1f..2f,
-            steps = 0,
-            valueDisplay = "%.2f".format(params.repetitionPenalty),
-            onValueChange = { onParamsChange(params.copy(repetitionPenalty = (it * 100).roundToInt() / 100f)) }
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showAdvanced = !showAdvanced }
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(stringResource(R.string.advanced), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-        }
-
-        AnimatedVisibility(visible = showAdvanced) {
-            Column {
-                ConfigSlider(
-                    label = stringResource(R.string.top_k),
-                    value = params.topK.toFloat(),
-                    valueRange = 0f..200f,
-                    steps = 0,
-                    valueDisplay = "${params.topK}",
-                    onValueChange = { onParamsChange(params.copy(topK = it.roundToInt())) }
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "โปรไฟล์ด่วน",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                ConfigSlider(
-                    label = stringResource(R.string.min_p),
-                    value = params.minP,
-                    valueRange = 0f..0.5f,
-                    steps = 0,
-                    valueDisplay = "%.3f".format(params.minP),
-                    onValueChange = { onParamsChange(params.copy(minP = (it * 1000).roundToInt() / 1000f)) }
-                )
-                var seedText by remember(params.seed) {
-                    mutableStateOf(if (params.seed < 0) "" else params.seed.toString())
-                }
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(stringResource(R.string.seed), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    OutlinedTextField(
-                        value = seedText,
-                        onValueChange = { text ->
-                            seedText = text
-                            onParamsChange(params.copy(seed = text.toIntOrNull() ?: -1))
+                    val profiles = listOf(
+                        Triple("แม่นยำ", params.temperature <= 0.3f) {
+                            onParamsChange(params.copy(temperature = 0.2f, topP = 0.9f, topK = 20, minP = 0.05f, repetitionPenalty = 1.1f))
                         },
-                        modifier = Modifier.weight(1f).padding(start = 16.dp),
-                        placeholder = { Text(stringResource(R.string.random)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
+                        Triple("สมดุล", params.temperature in 0.6f..0.9f) {
+                            onParamsChange(params.copy(temperature = 0.8f, topP = 0.95f, topK = 40, minP = 0.05f, repetitionPenalty = 1.1f))
+                        },
+                        Triple("สร้างสรรค์", params.temperature >= 1.1f) {
+                            onParamsChange(params.copy(temperature = 1.3f, topP = 0.98f, topK = 80, minP = 0.02f, repetitionPenalty = 1.05f))
+                        }
+                    )
+                    profiles.forEach { (title, active, onClick) ->
+                        Surface(
+                            onClick = onClick,
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            contentColor = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).height(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // การ์ดพารามิเตอร์หลัก
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ConfigSlider(
+                    label = stringResource(R.string.context_size),
+                    value = params.contextSize.toFloat(),
+                    valueRange = contextMin.toFloat()..contextMax.toFloat(),
+                    steps = (((contextMax - contextMin) / contextStep) - 1).coerceAtLeast(0),
+                    valueDisplay = "${params.contextSize}",
+                    onValueChange = {
+                        val snapped = ((it / contextStep).roundToInt() * contextStep).coerceIn(contextMin, contextMax)
+                        val newBudget = if (params.contextSize > 0) {
+                            (params.thinkingBudget.toLong() * snapped / params.contextSize).toInt().coerceIn(64, snapped)
+                        } else snapped / 4
+                        onParamsChange(params.copy(contextSize = snapped, thinkingBudget = newBudget))
+                    }
+                )
+
+                if (supportsThinking) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    ConfigSlider(
+                        label = stringResource(R.string.thinking_budget),
+                        value = params.thinkingBudget.toFloat(),
+                        valueRange = 64f..params.contextSize.toFloat(),
+                        steps = 0,
+                        valueDisplay = stringResource(R.string.tokens_value, params.thinkingBudget),
+                        onValueChange = {
+                            val snapped = ((it / 64).roundToInt() * 64).coerceIn(64, params.contextSize)
+                            onParamsChange(params.copy(thinkingBudget = snapped))
+                        }
                     )
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                ConfigSlider(
+                    label = stringResource(R.string.temperature),
+                    value = params.temperature,
+                    valueRange = 0f..2f,
+                    steps = 0,
+                    valueDisplay = "%.2f".format(params.temperature),
+                    onValueChange = { onParamsChange(params.copy(temperature = (it * 100).roundToInt() / 100f)) }
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                ConfigSlider(
+                    label = stringResource(R.string.top_p),
+                    value = params.topP,
+                    valueRange = 0f..1f,
+                    steps = 0,
+                    valueDisplay = "%.2f".format(params.topP),
+                    onValueChange = { onParamsChange(params.copy(topP = (it * 100).roundToInt() / 100f)) }
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                ConfigSlider(
+                    label = stringResource(R.string.repetition_penalty),
+                    value = params.repetitionPenalty,
+                    valueRange = 1f..2f,
+                    steps = 0,
+                    valueDisplay = "%.2f".format(params.repetitionPenalty),
+                    onValueChange = { onParamsChange(params.copy(repetitionPenalty = (it * 100).roundToInt() / 100f)) }
+                )
             }
         }
-        Spacer(modifier = Modifier.height(20.dp))
+
+        // การ์ดตัวเลือกขั้นสูง (พับเก็บได้)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showAdvanced = !showAdvanced }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.advanced),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        ConfigSlider(
+                            label = stringResource(R.string.top_k),
+                            value = params.topK.toFloat(),
+                            valueRange = 0f..200f,
+                            steps = 0,
+                            valueDisplay = "${params.topK}",
+                            onValueChange = { onParamsChange(params.copy(topK = it.roundToInt())) }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        ConfigSlider(
+                            label = stringResource(R.string.min_p),
+                            value = params.minP,
+                            valueRange = 0f..0.5f,
+                            steps = 0,
+                            valueDisplay = "%.3f".format(params.minP),
+                            onValueChange = { onParamsChange(params.copy(minP = (it * 1000).roundToInt() / 1000f)) }
+                        )
+                        var seedText by remember(params.seed) {
+                            mutableStateOf(if (params.seed < 0) "" else params.seed.toString())
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(stringResource(R.string.seed), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            OutlinedTextField(
+                                value = seedText,
+                                onValueChange = { text ->
+                                    seedText = text
+                                    onParamsChange(params.copy(seed = text.toIntOrNull() ?: -1))
+                                },
+                                modifier = Modifier.weight(1f).padding(start = 16.dp),
+                                placeholder = { Text(stringResource(R.string.random)) },
+                                shape = RoundedCornerShape(12.dp),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
-
 @Composable
 private fun ModelPromptConfigTab(
     selectedPromptId: String?,
@@ -601,18 +696,18 @@ private fun ModelPromptConfigTab(
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "คำสั่งระบบที่ผูกกับโมเดลนี้",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "คำสั่งระบบเฉพาะโมเดลนี้",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             if (draftText.isNotBlank() || !selectedPromptId.isNullOrBlank()) {
                 TextButton(
@@ -621,20 +716,22 @@ private fun ModelPromptConfigTab(
                         onPromptUpdated(null, null)
                         Toast.makeText(context, "ล้างคำสั่งระบบของโมเดลนี้แล้ว", Toast.LENGTH_SHORT).show()
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp)
                 ) {
-                    Text("ล้างค่า")
+                    Text("ล้างค่า", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
 
+        Spacer(modifier = Modifier.height(6.dp))
         OutlinedTextField(
             value = draftText,
             onValueChange = { draftText = it },
             placeholder = { Text("พิมพ์บทบาทหรือคำสั่งระบบเฉพาะโมเดลนี้...") },
             minLines = 3,
             maxLines = 5,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -648,28 +745,35 @@ private fun ModelPromptConfigTab(
                 Toast.makeText(context, "บันทึกคำสั่งระบบเฉพาะโมเดลนี้แล้ว", Toast.LENGTH_SHORT).show()
             },
             enabled = draftText.trim() != resolvedCurrentText.trim() && draftText.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF111111),
+                contentColor = Color.White
+            ),
+            modifier = Modifier.fillMaxWidth().height(42.dp)
         ) {
-            Text("บันทึกคำสั่งระบบนี้")
+            Text("บันทึกคำสั่งระบบนี้", fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "บุคลิกสำเร็จรูป (แตะเพื่อเลือกใช้ทันที)",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = "บุคลิกสำเร็จรูป (แตะเพื่อเลือกทันที)",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(8.dp))
         BUILT_IN_PERSONAS.forEach { preset ->
             val isSelected = selectedPromptId == preset.id || resolvedCurrentText == preset.promptText
-            OutlinedCard(
+            Surface(
                 onClick = {
                     draftText = preset.promptText
                     onPromptUpdated(preset.id, null)
                     Toast.makeText(context, "ตั้งบุคลิก '${preset.title}' แล้ว", Toast.LENGTH_SHORT).show()
                 },
-                border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else CardDefaults.outlinedCardBorder(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -679,7 +783,7 @@ private fun ModelPromptConfigTab(
                             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         }
                     }
-                    Text(preset.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(preset.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -688,20 +792,22 @@ private fun ModelPromptConfigTab(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.saved_prompts),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(8.dp))
             recentSystemPrompts.forEach { item ->
                 val isSelected = selectedPromptId == item.id
-                OutlinedCard(
+                Surface(
                     onClick = {
                         draftText = item.text
                         onPromptUpdated(item.id, null)
                         Toast.makeText(context, "เลือกคำสั่งระบบที่บันทึกไว้แล้ว", Toast.LENGTH_SHORT).show()
                     },
-                    border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else CardDefaults.outlinedCardBorder(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 ) {
                     Text(
@@ -714,7 +820,7 @@ private fun ModelPromptConfigTab(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -735,20 +841,21 @@ private fun ModelToolsConfigTab(
             .heightIn(max = maxHeight)
     ) {
         Surface(
-            color = if (supportsTools) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-            else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
-            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
                 text = if (supportsTools) {
-                    "สวิตช์เครื่องมือด้านล่างมีผลเฉพาะกับโมเดลนี้เท่านั้น (ปิดเป็นค่าเริ่มต้น)"
+                    "เปิด/ปิดเครื่องมือเฉพาะโมเดลนี้ (ปิดเป็นค่าเริ่มต้น)"
                 } else {
-                    "โมเดลนี้ไม่ได้ระบุว่ารองรับ Function Calling ใน Metadata (คุณยังสามารถเปิดทดลองใช้งานเฉพาะโมเดลนี้ได้)"
+                    "โมเดลนี้ไม่ได้ระบุ Function Calling ใน Metadata (เปิดทดลองใช้งานเฉพาะโมเดลนี้ได้)"
                 },
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(12.dp)
             )
         }
@@ -811,20 +918,12 @@ private fun ModelCartridgeConfigTab(
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "เลือกตลับความรู้ RAG ที่จะเสียบใช้งานอัตโนมัติเมื่อเปิดโมเดลนี้",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
         // โฟลเดอร์ตลับข้อมูล
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -850,7 +949,9 @@ private fun ModelCartridgeConfigTab(
                         runCatching { cartridgeFolderPickerLauncher.launch(null) }
                             .onFailure { Toast.makeText(context, R.string.folder_picker_unavailable, Toast.LENGTH_SHORT).show() }
                     },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp)
                 ) {
                     Text("เปลี่ยน", style = MaterialTheme.typography.labelMedium)
                 }
@@ -864,30 +965,37 @@ private fun ModelCartridgeConfigTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilledTonalButton(
+            Button(
                 onClick = { showCartridgeStore = true },
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF111111),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.weight(1f).height(40.dp)
             ) {
-                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
+                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = "ร้านค้าแพ็กข้อมูล RAG",
+                    text = "ร้านค้าแพ็ก RAG",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false
                 )
             }
             OutlinedButton(
                 onClick = { importCartridgeLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f).height(40.dp)
             ) {
-                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
+                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = "นำเข้า .json",
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false
                 )
             }
         }
@@ -898,18 +1006,16 @@ private fun ModelCartridgeConfigTab(
             val isBound = boundCartridgeId == cart.id
             val isCustomInstalled = installedIds.contains(cart.id)
             val accent = Color(cart.colorHex)
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isBound) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (isBound) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(
                     width = if (isBound) 1.5.dp else 1.dp,
                     color = if (isBound) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 ),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.2f)),
@@ -937,46 +1043,58 @@ private fun ModelCartridgeConfigTab(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(cart.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedButton(
                             onClick = { inspectingCartridge = cart },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(38.dp)
                         ) {
                             Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("รายละเอียด")
+                            Text("รายละเอียด", style = MaterialTheme.typography.labelMedium)
                         }
                         if (isBound) {
-                            OutlinedButton(
+                            Button(
                                 onClick = { onSelectCartridge(null) },
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f).height(38.dp)
                             ) {
                                 Icon(Icons.Outlined.StopCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("ถอดตลับออก")
+                                Text("ถอดตลับออก", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
                         } else {
-                            FilledTonalButton(
+                            Button(
                                 onClick = { onSelectCartridge(cart) },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF111111),
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f).height(38.dp)
                             ) {
                                 Icon(Icons.Outlined.Extension, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("ผูกกับโมเดลนี้")
+                                Text("ผูกกับโมเดลนี้", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
     }
 
     inspectingCartridge?.let { cart ->
@@ -1029,8 +1147,23 @@ private fun ConfigSlider(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
-            Text(text = valueDisplay, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                Text(
+                    text = valueDisplay,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
         }
         Slider(
             value = value,

@@ -495,7 +495,7 @@ private fun UserInputText(
                 Box(contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurface)) }
             }
             Spacer(Modifier.width(6.dp))
-            Surface(onClick = onMicSendImmediately, shape = CircleShape, color = Color(0xFFB85D3B), modifier = Modifier.size(38.dp)) {
+            Surface(onClick = onMicSendImmediately, shape = CircleShape, color = Color(0xFF111111), modifier = Modifier.size(38.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowUpward, stringResource(id = R.string.send), tint = Color.White, modifier = Modifier.size(20.dp)) }
             }
         }
@@ -599,7 +599,6 @@ private fun UserInputText(
                 }
             }
         }
-
         if (supportsThinking) {
             val isDisabled = status == UserInputStatus.GENERATING
             IconButton(
