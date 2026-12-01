@@ -10,7 +10,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.net.Uri
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.druk.ai_offline_llm.storage.StorageDocuments
 import com.druk.ai_offline_llm.storage.StoragePreferences
@@ -26,7 +25,9 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.zip.ZipInputStream
+import kotlin.math.abs
 
 data class ReferenceVoiceItem(
     val baseName: String,
@@ -38,7 +39,6 @@ data class ReferenceVoiceItem(
 class F5TtsEngine(private val context: Context) {
 
     companion object {
-        private const val TAG = "F5TtsEngine"
         private const val SAMPLE_RATE = 24000
         private const val HOP_LENGTH = 256
         private const val MODEL_DIR_NAME = "f5_tts_models"
@@ -287,7 +287,8 @@ class F5TtsEngine(private val context: Context) {
     suspend fun speakText(
         text: String,
         prefs: StoragePreferences,
-        onStateChanged: (isGenerating: Boolean, isPlaying: Boolean) -> Unit
+        onStateChanged: (isGenerating: Boolean, isPlaying: Boolean) -> Unit,
+        onProgress: (String) -> Unit = {}
     ): Result<Unit> = withContext(Dispatchers.IO) {
         stopPlayback()
         stopRequested = false
@@ -318,8 +319,13 @@ class F5TtsEngine(private val context: Context) {
             if (refShorts.isEmpty()) {
                 error("ไฟล์เสียงต้นแบบ ${voice.wavFileName} ไม่ถูกต้อง")
             }
+            val refSec = refShorts.size.toFloat() / SAMPLE_RATE
+            onProgress("1/4 โหลดเสียงต้นแบบ ${voice.baseName} (${String.format(Locale.US, "%.1f", refSec)}s)")
 
             val chunks = splitTextForF5(text)
+            if (chunks.isEmpty()) {
+                error("ไม่มีข้อความสำหรับสังเคราะห์เสียง")
+            }
             val nfeSteps = prefs.f5NfeSteps.coerceIn(8, 32)
 
             for ((index, chunk) in chunks.withIndex()) {
@@ -331,14 +337,42 @@ class F5TtsEngine(private val context: Context) {
                         refShorts = refShorts,
                         refText = voice.scriptText,
                         genText = chunk,
-                        nfeSteps = nfeSteps
+                        nfeSteps = nfeSteps,
+                        chunkIndex = index + 1,
+                        totalChunks = chunks.size,
+                        onProgress = onProgress
                     )
                 }
-                if (stopRequested || !isActive || generatedPcm.isEmpty()) break
+                if (stopRequested || !isActive) break
+                if (generatedPcm.isEmpty()) {
+                    error("Vocoder คืนค่าเสียงว่าง (0 samples)")
+                }
+
+                var peak = 0
+                for (s in generatedPcm) {
+                    val a = abs(s.toInt())
+                    if (a > peak) peak = a
+                }
+                if (peak == 0) {
+                    error("โมเดลสร้างเสียงเงียบสนิท (Samples=${generatedPcm.size}, Peak=0)")
+                }
+
+                val playbackPcm = if (peak < 4000) {
+                    val gain = (16000.0f / peak).coerceAtMost(24.0f)
+                    ShortArray(generatedPcm.size) { idx ->
+                        (generatedPcm[idx] * gain).toInt().coerceIn(-32768, 32767).toShort()
+                    }
+                } else {
+                    generatedPcm
+                }
+
+                val outSec = playbackPcm.size.toFloat() / SAMPLE_RATE
+                onProgress("กำลังเล่นเสียง (${String.format(Locale.US, "%.1f", outSec)}s | Peak=$peak)")
                 if (index == 0) {
                     onStateChanged(false, true)
                 }
-                playPcmBlocking(generatedPcm)
+                playPcmBlocking(playbackPcm)
+                onProgress("เล่นเสียงเสร็จสิ้น (${String.format(Locale.US, "%.1f", outSec)}s | Peak=$peak)")
             }
         }.also {
             onStateChanged(false, false)
@@ -349,7 +383,10 @@ class F5TtsEngine(private val context: Context) {
         refShorts: ShortArray,
         refText: String,
         genText: String,
-        nfeSteps: Int
+        nfeSteps: Int,
+        chunkIndex: Int,
+        totalChunks: Int,
+        onProgress: (String) -> Unit
     ): ShortArray {
         val dir = getInternalModelDir()
         val ortEnv = env ?: OrtEnvironment.getEnvironment().also { env = it }
@@ -383,7 +420,7 @@ class F5TtsEngine(private val context: Context) {
         var refSignalLen: OnnxTensor? = null
 
         try {
-            // Stage 1: Preprocess.onnx (load -> run -> clone outputs -> close immediately)
+            onProgress("2/4 Preprocess (ช่วง $chunkIndex/$totalChunks, Frames=$maxDuration)...")
             createLowMemorySessionOptions().use { opts ->
                 ortEnv.createSession(File(dir, PREPROCESS_FILE).absolutePath, opts).use { pre ->
                     val audioInputInfo = pre.inputInfo["audio"]?.info as? TensorInfo
@@ -417,7 +454,6 @@ class F5TtsEngine(private val context: Context) {
 
             if (stopRequested) return ShortArray(0)
 
-            // Stage 2: Transformer.onnx (load -> run NFE loop -> close immediately to free 632MB)
             createLowMemorySessionOptions().use { opts ->
                 ortEnv.createSession(File(dir, TRANSFORMER_FILE).absolutePath, opts).use { trans ->
                     val stepInputName = trans.inputNames.firstOrNull {
@@ -430,6 +466,7 @@ class F5TtsEngine(private val context: Context) {
 
                     for (step in 0 until nfeSteps) {
                         if (stopRequested) return ShortArray(0)
+                        onProgress("3/4 Transformer ขั้นที่ ${step + 1}/$nfeSteps...")
                         val stepTensor = createDirectIntTensor(ortEnv, intArrayOf(step), longArrayOf(1L))
                         val nextNoise = try {
                             trans.run(
@@ -455,7 +492,6 @@ class F5TtsEngine(private val context: Context) {
                 }
             }
 
-            // Free intermediate conditioning tensors before Vocoder
             ropeCosQ?.close(); ropeCosQ = null
             ropeSinQ?.close(); ropeSinQ = null
             ropeCosK?.close(); ropeCosK = null
@@ -465,7 +501,7 @@ class F5TtsEngine(private val context: Context) {
 
             if (stopRequested) return ShortArray(0)
 
-            // Stage 3: Vocoder.onnx (load -> decode waveform -> close immediately)
+            onProgress("4/4 Vocoder แปลงคลื่นเสียง...")
             createLowMemorySessionOptions().use { opts ->
                 ortEnv.createSession(File(dir, VOCODER_FILE).absolutePath, opts).use { voc ->
                     voc.run(
@@ -626,6 +662,26 @@ class F5TtsEngine(private val context: Context) {
                 }
                 arr
             }
+            OnnxJavaType.FLOAT16 -> {
+                val sb = tensor.shortBuffer
+                val arr = ShortArray(sb.remaining())
+                var i = 0
+                while (sb.hasRemaining()) {
+                    val f = halfBitsToFloat(sb.get())
+                    val v = (f * 32767.0f).toInt().coerceIn(-32768, 32767)
+                    arr[i++] = v.toShort()
+                }
+                arr
+            }
+            OnnxJavaType.INT32 -> {
+                val ib = tensor.intBuffer
+                val arr = ShortArray(ib.remaining())
+                var i = 0
+                while (ib.hasRemaining()) {
+                    arr[i++] = ib.get().coerceIn(-32768, 32767).toShort()
+                }
+                arr
+            }
             else -> {
                 val sb = tensor.shortBuffer
                 val arr = ShortArray(sb.remaining())
@@ -633,6 +689,30 @@ class F5TtsEngine(private val context: Context) {
                 arr
             }
         }
+    }
+
+    private fun halfBitsToFloat(h: Short): Float {
+        val bits = h.toInt() and 0xFFFF
+        val sign = (bits and 0x8000) shl 16
+        val exp = (bits ushr 10) and 0x1F
+        val mant = bits and 0x03FF
+        val outBits = when (exp) {
+            0 -> if (mant == 0) {
+                sign
+            } else {
+                var e = 127 - 14
+                var m = mant
+                while ((m and 0x0400) == 0) {
+                    m = m shl 1
+                    e--
+                }
+                m = m and 0x03FF
+                sign or (e shl 23) or (m shl 13)
+            }
+            31 -> sign or 0x7F800000 or (mant shl 13)
+            else -> sign or ((exp + (127 - 15)) shl 23) or (mant shl 13)
+        }
+        return java.lang.Float.intBitsToFloat(outBits)
     }
 
     private fun floatToHalfBits(fval: Float): Short {
@@ -653,11 +733,14 @@ class F5TtsEngine(private val context: Context) {
     }
 
     private fun playPcmBlocking(pcm: ShortArray) {
+        if (pcm.isEmpty()) return
+        val byteLen = pcm.size * 2
         val minBuf = AudioTrack.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(4096)
+        ).coerceAtLeast(8192)
+        val bufferSize = maxOf(minBuf, minOf(byteLen, SAMPLE_RATE * 2 * 2))
 
         val track = AudioTrack.Builder()
             .setAudioAttributes(
@@ -673,25 +756,40 @@ class F5TtsEngine(private val context: Context) {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf)
+            .setBufferSizeInBytes(bufferSize)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { track.release() }
+            error("ไม่สามารถเริ่มต้น AudioTrack สำหรับเล่นเสียงได้")
+        }
+
         activeTrack = track
         try {
+            track.setVolume(AudioTrack.getMaxVolume())
             track.play()
             var offset = 0
             while (offset < pcm.size && !stopRequested) {
                 val count = minOf(4096, pcm.size - offset)
-                val written = track.write(pcm, offset, count)
-                if (written <= 0) break
+                val written = track.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) {
+                    error("AudioTrack.write ล้มเหลว (code=$written)")
+                }
+                if (written == 0) break
                 offset += written
             }
-            if (!stopRequested) {
-                track.stop()
+            val expectedDurationMs = (pcm.size * 1000L) / SAMPLE_RATE
+            val deadline = System.currentTimeMillis() + expectedDurationMs + 800L
+            while (!stopRequested &&
+                track.playbackHeadPosition.toLong() < pcm.size.toLong() &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(40L)
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "AudioTrack playback interrupted: ${e.message}")
+            if (!stopRequested) {
+                runCatching { track.stop() }
+            }
         } finally {
             runCatching { track.release() }
             if (activeTrack === track) {

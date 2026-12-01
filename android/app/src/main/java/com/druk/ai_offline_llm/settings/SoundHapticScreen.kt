@@ -194,7 +194,6 @@ fun SoundHapticContent(
 
         Spacer(Modifier.height(8.dp))
 
-        // Option 1: Android Native TextToSpeech
         EngineOptionCard(
             selected = ttsEngineMode == StoragePreferences.TTS_ENGINE_SYSTEM,
             icon = Icons.Outlined.RecordVoiceOver,
@@ -206,7 +205,6 @@ fun SoundHapticContent(
 
         Spacer(Modifier.height(10.dp))
 
-        // Option 2: F5-TTS ONNX Voice Cloning
         EngineOptionCard(
             selected = ttsEngineMode == StoragePreferences.TTS_ENGINE_F5,
             icon = Icons.Outlined.GraphicEq,
@@ -253,7 +251,6 @@ fun SoundHapticContent(
                 }
             }
         } else {
-            // F5-TTS Folder Picker Card (Style A1)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,7 +360,6 @@ fun SoundHapticContent(
 
             Spacer(Modifier.height(14.dp))
 
-            // Reference Voice Selection Card
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -442,7 +438,6 @@ fun SoundHapticContent(
 
         Spacer(Modifier.height(16.dp))
 
-        // Test current selected voice button
         Button(
             onClick = { soundViewModel.toggleTestVoice() },
             enabled = !isImportingF5,
@@ -462,7 +457,7 @@ fun SoundHapticContent(
                     color = MaterialTheme.colorScheme.onPrimary
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("กำลังสังเคราะห์เสียงโคลน F5-TTS...")
+                Text(playbackState.progressText ?: "กำลังสังเคราะห์เสียงโคลน F5-TTS...")
             } else {
                 Icon(
                     imageVector = if (isPreviewActive) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
@@ -473,14 +468,40 @@ fun SoundHapticContent(
             }
         }
 
+        playbackState.progressText?.let { prog ->
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = "สถานะล่าสุด: $prog",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
         playbackState.errorMessage?.let { err ->
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    text = "ข้อผิดพลาด: $err",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
         }
     }
 }

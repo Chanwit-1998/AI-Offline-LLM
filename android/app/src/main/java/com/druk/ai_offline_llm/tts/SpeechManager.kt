@@ -21,6 +21,7 @@ data class SpeechPlaybackState(
     val activeKey: String? = null,
     val isGenerating: Boolean = false,
     val isPlaying: Boolean = false,
+    val progressText: String? = null,
     val errorMessage: String? = null
 )
 
@@ -85,26 +86,39 @@ class SpeechManager private constructor(context: Context) {
                 activeKey = key,
                 isGenerating = true,
                 isPlaying = false,
+                progressText = "กำลังเตรียมรัน F5-TTS ONNX...",
                 errorMessage = null
             )
             activeJob = scope.launch {
-                val result = f5Engine.speakText(cleanText, prefs) { isGen, isPlay ->
-                    if (_state.value.activeKey == key) {
-                        _state.value = _state.value.copy(
-                            isGenerating = isGen,
-                            isPlaying = isPlay
-                        )
+                val result = f5Engine.speakText(
+                    text = cleanText,
+                    prefs = prefs,
+                    onStateChanged = { isGen, isPlay ->
+                        if (_state.value.activeKey == key) {
+                            _state.value = _state.value.copy(
+                                isGenerating = isGen,
+                                isPlaying = isPlay
+                            )
+                        }
+                    },
+                    onProgress = { msg ->
+                        if (_state.value.activeKey == key) {
+                            _state.value = _state.value.copy(progressText = msg)
+                        }
                     }
-                }
+                )
                 result.onFailure { err ->
                     if (_state.value.activeKey == key) {
                         _state.value = SpeechPlaybackState(
+                            progressText = _state.value.progressText,
                             errorMessage = err.message ?: "ไม่สามารถสร้างเสียงโคลน F5-TTS ได้"
                         )
                     }
                 }
                 if (result.isSuccess && _state.value.activeKey == key) {
-                    _state.value = SpeechPlaybackState()
+                    _state.value = SpeechPlaybackState(
+                        progressText = _state.value.progressText
+                    )
                 }
             }
         } else {
@@ -112,6 +126,7 @@ class SpeechManager private constructor(context: Context) {
                 activeKey = key,
                 isGenerating = false,
                 isPlaying = true,
+                progressText = "กำลังอ่านด้วยระบบเสียงของเครื่อง...",
                 errorMessage = null
             )
             ensureNativeTts()
