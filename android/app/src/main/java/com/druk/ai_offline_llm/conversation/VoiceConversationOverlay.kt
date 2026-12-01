@@ -1,10 +1,6 @@
 package com.druk.ai_offline_llm.conversation
 
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -34,11 +30,13 @@ import androidx.compose.ui.window.*
 import coil.compose.AsyncImage
 import com.druk.ai_offline_llm.R
 import com.druk.ai_offline_llm.dictation.DictationState
+import com.druk.ai_offline_llm.tts.SpeechManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
+
+private const val VOICE_OVERLAY_SPEECH_KEY = "voice_conversation_overlay_reply"
 
 @Composable
 fun VoiceConversationOverlay(
@@ -53,50 +51,38 @@ fun VoiceConversationOverlay(
 ) {
     if (!visible) return
     val context = LocalContext.current
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val speechManager = remember(context) { SpeechManager.getInstance(context) }
+    val speechState by speechManager.state.collectAsState()
+    val isSpeaking = speechState.activeKey == VOICE_OVERLAY_SPEECH_KEY &&
+        (speechState.isGenerating || speechState.isPlaying)
+
     var userMuted by remember { mutableStateOf(false) }
-    var isSpeaking by remember { mutableStateOf(false) }
     var awaitingReply by remember { mutableStateOf(false) }
     var wasGenerating by remember { mutableStateOf(false) }
-    var ttsReady by remember { mutableStateOf(false) }
-    var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+    var wasSpeaking by remember { mutableStateOf(false) }
     var attachMenuExpanded by remember { mutableStateOf(false) }
     val isRecording by micRecording.collectAsState()
     val currentLevel by micLevel.collectAsState()
 
     DisposableEffect(Unit) {
-        var engine: TextToSpeech? = null
-        engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val res = engine?.setLanguage(Locale("th", "TH"))
-                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine?.setLanguage(Locale.getDefault())
-                }
-                ttsReady = true
+        speechManager.refreshVoices()
+        onDispose {
+            if (speechManager.state.value.activeKey == VOICE_OVERLAY_SPEECH_KEY) {
+                speechManager.stop()
             }
         }
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) { mainHandler.post { isSpeaking = true } }
-            override fun onDone(id: String?) {
-                mainHandler.post {
-                    isSpeaking = false
-                    if (visible && isModelReady && !userMuted && !isGenerating) {
-                        mainHandler.postDelayed({
-                            if (visible && isModelReady && !userMuted && !isGenerating && !isSpeaking) onStartListening()
-                        }, 350L)
-                    }
+    }
+
+    LaunchedEffect(isSpeaking) {
+        if (wasSpeaking && !isSpeaking) {
+            if (visible && isModelReady && !userMuted && !isGenerating && !awaitingReply && !micOn) {
+                delay(350L)
+                if (visible && isModelReady && !userMuted && !isGenerating && !isSpeaking && !awaitingReply && !micOn) {
+                    onStartListening()
                 }
             }
-            @Deprecated("Deprecated in Java")
-            override fun onError(id: String?) {
-                mainHandler.post {
-                    isSpeaking = false
-                    if (visible && isModelReady && !userMuted && !isGenerating) onStartListening()
-                }
-            }
-        })
-        ttsInstance = engine
-        onDispose { runCatching { engine?.stop(); engine?.shutdown() }; ttsInstance = null }
+        }
+        wasSpeaking = isSpeaking
     }
 
     LaunchedEffect(visible, isModelReady) {
@@ -124,10 +110,12 @@ fun VoiceConversationOverlay(
             awaitingReply = false
             val reply = messages.lastOrNull { it.author != "User" }?.content.orEmpty()
             val clean = cleanTextForSpeech(reply)
-            if (clean.isNotEmpty() && ttsReady && ttsInstance != null) {
-                isSpeaking = true
-                ttsInstance?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "vr_${System.currentTimeMillis()}")
-            } else if (!userMuted && isModelReady) onStartListening()
+            if (clean.isNotEmpty()) {
+                speechManager.stop()
+                speechManager.toggleSpeak(VOICE_OVERLAY_SPEECH_KEY, clean)
+            } else if (!userMuted && isModelReady) {
+                onStartListening()
+            }
         }
         wasGenerating = isGenerating
     }
@@ -256,8 +244,7 @@ fun VoiceConversationOverlay(
                     onClick = {
                         when {
                             isSpeaking -> {
-                                runCatching { ttsInstance?.stop() }
-                                isSpeaking = false
+                                speechManager.stop()
                                 userMuted = false
                                 if (isModelReady) onStartListening()
                             }
@@ -403,8 +390,7 @@ fun VoiceConversationOverlay(
 
                 Surface(
                     onClick = {
-                        runCatching { ttsInstance?.stop() }
-                        isSpeaking = false
+                        speechManager.stop()
                         onClose()
                     },
                     shape = CircleShape,
