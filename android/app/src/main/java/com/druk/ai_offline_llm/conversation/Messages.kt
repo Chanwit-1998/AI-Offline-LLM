@@ -46,31 +46,21 @@ fun Messages(
     scrollState: LazyListState,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    // How far above the bottom edge the floating buttons (jump-to-bottom and
-    // the model hint) should sit, so they clear the frosted input dock that
-    // now overlaps the bottom of the message list.
     bottomInset: Dp = 0.dp,
     hazeState: HazeState? = null,
     hazeStyle: HazeStyle = HazeStyle.Unspecified,
     isGenerating: Boolean = false,
-    // Auto-scroll "follow the latest" flag, hoisted to the caller so the
-    // jump-to-bottom button (now rendered above this list) can re-arm it.
     piningBottom: Boolean = false,
     onPiningBottomChange: (Boolean) -> Unit = {},
     sessionModelHint: Pair<String, String>? = null,
     onSessionModelHintClick: ((String) -> Unit)? = null,
     onSessionModelHintDismiss: (() -> Unit)? = null,
     onTokenCountClicked: (() -> Unit)? = null,
-    // Non-null (the model name) when a vision model is loaded without its image
-    // module — surfaces a one-time "Add image support" download pill.
     visionModuleHint: String? = null,
     onVisionModuleHintClick: (() -> Unit)? = null,
     onImageClick: (Uri) -> Unit = {},
-    // Edit & re-send a user message (text = the new content).
     onEditMessage: ((Message, String) -> Unit)? = null,
-    // Regenerate the latest assistant reply.
     onRegenerate: ((Message) -> Unit)? = null,
-    // Continue up to an assistant reply in a new chat.
     onBranch: ((Message) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
@@ -83,9 +73,6 @@ fun Messages(
         LazyColumn(
             state = scrollState,
             contentPadding = contentPadding,
-            // The list is the blur source. Keeping hazeSource on the list (not
-            // the parent Box) means the floating buttons below are siblings of
-            // the source, so their own hazeEffect can blur the list behind them.
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
@@ -102,7 +89,6 @@ fun Messages(
                     showActions = !(isLast && isGenerating),
                     onTokenCountClicked = onTokenCountClicked,
                     onImageClick = onImageClick,
-                    // History can't change under a running turn.
                     onEdit = if (isUser && !isGenerating && onEditMessage != null) {
                         { text -> onEditMessage(content, text) }
                     } else null,
@@ -115,14 +101,18 @@ fun Messages(
                 )
             }
             item {
-                // Each Message already adds bottom = 8.dp padding, so this
-                // trailing spacer only needs to be a small visual breathing
-                // room (was 16.dp — doubled the gap to the input dock).
                 Spacer(modifier = Modifier.height(4.dp))
             }
         }
 
-        // Auto scrolling to the latest item
+        if (messages.isEmpty()) {
+            WhatsNewText(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(contentPadding)
+            )
+        }
+
         LaunchedEffect(piningBottom, scrollState.canScrollForward) {
             if (scrollState.canScrollForward && piningBottom) {
                 scope.launch {
@@ -132,9 +122,6 @@ fun Messages(
             }
         }
 
-        // The jump-to-bottom button is rendered by the caller above all chrome.
-        // This list still owns the transient "previously used model" hint pill,
-        // which sits just above the input dock (frosted, like the bars).
         if (sessionModelHint != null) {
             LaunchedEffect(sessionModelHint) {
                 delay(3000)
@@ -174,9 +161,6 @@ fun Messages(
             )
         }
 
-        // One-time offer to download a vision model's missing image module.
-        // Mirrors the model-hint pill above, but is a CTA (no auto-dismiss) and
-        // only shows when the model-hint pill isn't occupying the same slot.
         if (visionModuleHint != null && sessionModelHint == null) {
             val frosted = hazeState != null
             ExtendedFloatingActionButton(

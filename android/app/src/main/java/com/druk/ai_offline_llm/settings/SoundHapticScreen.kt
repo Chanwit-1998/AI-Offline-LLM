@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.VolumeUp
@@ -37,7 +35,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -125,6 +122,9 @@ fun SoundHapticContent(
     val isPreviewActive = playbackState.activeKey == "settings_voice_preview" &&
         (playbackState.isGenerating || playbackState.isPlaying)
 
+    val offlineCount = availableThaiVoices.count { !it.isNetworkRequired }
+    val onlineCount = availableThaiVoices.count { it.isNetworkRequired }
+
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -165,7 +165,7 @@ fun SoundHapticContent(
 
         Spacer(Modifier.height(10.dp))
 
-        // การ์ด 1: เลือกตัวเสียง (ชาย/หญิง) และแพ็กเสียงในเครื่อง
+        // การ์ด 1: เลือกตัวเสียง (ชาย/หญิง) และรายการเสียงออฟไลน์/ออนไลน์
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -231,7 +231,7 @@ fun SoundHapticContent(
                 if (availableThaiVoices.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "แพ็กเสียงภาษาไทยที่พบในเครื่อง (${availableThaiVoices.size} เสียง)",
+                        text = "ตัวเลือกเสียงภาษาไทย (ออฟไลน์ $offlineCount • ออนไลน์ $onlineCount เสียง)",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -250,25 +250,6 @@ fun SoundHapticContent(
                         )
                         Spacer(Modifier.height(4.dp))
                     }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { soundViewModel.openSystemTtsSettings() },
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "ติดตั้งแพ็กเสียงชาย/หญิงเพิ่มเติมในตั้งค่าเครื่อง",
-                        style = MaterialTheme.typography.labelMedium
-                    )
                 }
             }
         }

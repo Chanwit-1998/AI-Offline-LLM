@@ -27,6 +27,16 @@ data class SystemTtsVoiceOption(
     val isNetworkRequired: Boolean
 )
 
+private data class VoicePresetSpec(
+    val id: String,
+    val label: String,
+    val gender: String,
+    val isOnline: Boolean,
+    val pitchScale: Float,
+    val rateScale: Float,
+    val preferAltVoice: Boolean
+)
+
 class SpeechManager private constructor(context: Context) {
 
     companion object {
@@ -38,6 +48,21 @@ class SpeechManager private constructor(context: Context) {
                 instance ?: SpeechManager(context.applicationContext).also { instance = it }
             }
         }
+
+        private val VOICE_PRESETS = listOf(
+            VoicePresetSpec("preset:offline_female_soft", "เสียงหญิง นุ่มนวล • ออฟไลน์", StoragePreferences.TTS_GENDER_FEMALE, false, 1.07f, 0.96f, false),
+            VoicePresetSpec("preset:offline_female_bright", "เสียงหญิง สดใส • ออฟไลน์", StoragePreferences.TTS_GENDER_FEMALE, false, 1.15f, 1.04f, true),
+            VoicePresetSpec("preset:offline_female_news", "เสียงหญิง ผู้ประกาศ • ออฟไลน์", StoragePreferences.TTS_GENDER_FEMALE, false, 1.01f, 1.03f, false),
+            VoicePresetSpec("preset:offline_male_calm", "เสียงชาย สุขุม • ออฟไลน์", StoragePreferences.TTS_GENDER_MALE, false, 0.84f, 0.96f, false),
+            VoicePresetSpec("preset:offline_male_warm", "เสียงชาย อบอุ่น • ออฟไลน์", StoragePreferences.TTS_GENDER_MALE, false, 0.90f, 0.99f, true),
+            VoicePresetSpec("preset:offline_male_deep", "เสียงชาย ทุ้มลึก • ออฟไลน์", StoragePreferences.TTS_GENDER_MALE, false, 0.78f, 0.93f, false),
+            VoicePresetSpec("preset:online_female_natural", "เสียงหญิง ธรรมชาติ HD • ออนไลน์", StoragePreferences.TTS_GENDER_FEMALE, true, 1.04f, 0.98f, false),
+            VoicePresetSpec("preset:online_female_sweet", "เสียงหญิง อ่อนหวาน HD • ออนไลน์", StoragePreferences.TTS_GENDER_FEMALE, true, 1.13f, 1.02f, true),
+            VoicePresetSpec("preset:online_female_narrator", "เสียงหญิง เล่าเรื่อง HD • ออนไลน์", StoragePreferences.TTS_GENDER_FEMALE, true, 0.98f, 0.94f, false),
+            VoicePresetSpec("preset:online_male_pro", "เสียงชาย มืออาชีพ HD • ออนไลน์", StoragePreferences.TTS_GENDER_MALE, true, 0.85f, 0.98f, false),
+            VoicePresetSpec("preset:online_male_friendly", "เสียงชาย เป็นกันเอง HD • ออนไลน์", StoragePreferences.TTS_GENDER_MALE, true, 0.92f, 1.03f, true),
+            VoicePresetSpec("preset:online_male_deep", "เสียงชาย ทุ้มนุ่ม HD • ออนไลน์", StoragePreferences.TTS_GENDER_MALE, true, 0.79f, 0.95f, false)
+        )
     }
 
     private val appContext = context.applicationContext
@@ -165,11 +190,11 @@ class SpeechManager private constructor(context: Context) {
     private fun classifyVoiceGender(voice: Voice): String {
         val featuresStr = runCatching { voice.features?.joinToString(" ") }.getOrNull().orEmpty()
         val meta = "${voice.name} $featuresStr".lowercase()
-        val femaleTokens = listOf("female", "-f0", "_f0", "woman", "girl", "mol", "ied", "premwadee", "achara", "kanya")
+        val femaleTokens = listOf("female", "-f0", "_f0", "woman", "girl", "mol", "ied", "thc", "premwadee", "achara", "kanya")
         if (femaleTokens.any { it in meta }) {
             return StoragePreferences.TTS_GENDER_FEMALE
         }
-        val maleTokens = listOf("male", "-m0", "_m0", "man", "boy", "mij", "niwat", "pattara", "nattapong")
+        val maleTokens = listOf("male", "-m0", "_m0", "man", "boy", "mij", "thd", "niwat", "pattara", "nattapong")
         if (maleTokens.any { it in meta }) {
             return StoragePreferences.TTS_GENDER_MALE
         }
@@ -189,7 +214,7 @@ class SpeechManager private constructor(context: Context) {
         var maleIdx = 0
         var unknownIdx = 0
 
-        val mapped = thaiVoices.map { v ->
+        val systemMapped = thaiVoices.map { v ->
             val gender = classifyVoiceGender(v)
             val netLabel = if (v.isNetworkConnectionRequired) "ออนไลน์" else "ออฟไลน์"
             val shortTag = v.name
@@ -221,7 +246,23 @@ class SpeechManager private constructor(context: Context) {
                 isNetworkRequired = v.isNetworkConnectionRequired
             )
         }
-        _availableThaiVoices.value = mapped
+
+        val hasAnyThaiVoice = thaiVoices.isNotEmpty()
+        val hasOnlineVoice = thaiVoices.any { it.isNetworkConnectionRequired }
+        val presetMapped = if (hasAnyThaiVoice) {
+            VOICE_PRESETS.filter { !it.isOnline || hasOnlineVoice }.map { spec ->
+                SystemTtsVoiceOption(
+                    name = spec.id,
+                    displayName = spec.label,
+                    genderTag = spec.gender,
+                    isNetworkRequired = spec.isOnline
+                )
+            }
+        } else {
+            emptyList()
+        }
+
+        _availableThaiVoices.value = systemMapped + presetMapped
     }
 
     private fun speakWithNativeInternal(key: String, text: String) {
@@ -283,6 +324,31 @@ class SpeechManager private constructor(context: Context) {
 
         val desiredGender = prefs.systemTtsVoiceGender
         val explicitVoiceName = prefs.systemTtsVoiceName
+        val presetSpec = VOICE_PRESETS.firstOrNull { it.id == explicitVoiceName }
+
+        if (presetSpec != null) {
+            val netPool = matchingVoices
+                .filter { it.isNetworkConnectionRequired == presetSpec.isOnline }
+                .ifEmpty { matchingVoices }
+            val genderPool = netPool
+                .filter { classifyVoiceGender(it) == presetSpec.gender }
+                .ifEmpty { netPool }
+            val chosenVoice = if (presetSpec.preferAltVoice && genderPool.size > 1) {
+                genderPool[1]
+            } else {
+                genderPool.firstOrNull()
+            }
+            if (chosenVoice != null) {
+                runCatching { tts.voice = chosenVoice }
+            }
+            val finalPitch = (prefs.systemTtsPitch.coerceIn(0.75f, 1.25f) * presetSpec.pitchScale)
+                .coerceIn(0.68f, 1.35f)
+            val finalRate = (prefs.systemTtsRate.coerceIn(0.7f, 1.5f) * presetSpec.rateScale)
+                .coerceIn(0.65f, 1.65f)
+            tts.setPitch(finalPitch)
+            tts.setSpeechRate(finalRate)
+            return
+        }
 
         val selectedVoice: Voice? = when {
             !explicitVoiceName.isNullOrBlank() -> {

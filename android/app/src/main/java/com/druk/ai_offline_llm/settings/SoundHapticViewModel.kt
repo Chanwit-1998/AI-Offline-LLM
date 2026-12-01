@@ -1,8 +1,6 @@
 package com.druk.ai_offline_llm.settings
 
 import android.app.Application
-import android.content.Intent
-import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import com.druk.ai_offline_llm.storage.StoragePreferences
 import com.druk.ai_offline_llm.tts.SpeechManager
@@ -70,7 +68,6 @@ class SoundHapticViewModel(app: Application) : AndroidViewModel(app) {
     fun setSystemTtsVoiceGender(gender: String) {
         prefs.systemTtsVoiceGender = gender
         _systemTtsVoiceGender.value = gender
-        // Reset explicit voice override so gender preference takes effect immediately
         prefs.systemTtsVoiceName = null
         _systemTtsVoiceName.value = null
     }
@@ -89,28 +86,11 @@ class SoundHapticViewModel(app: Application) : AndroidViewModel(app) {
         speechManager.refreshVoices()
     }
 
-    fun openSystemTtsSettings() {
-        val ctx = getApplication<Application>()
-        val ttsIntent = Intent("com.android.settings.TTS_SETTINGS").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val opened = runCatching {
-            ctx.startActivity(ttsIntent)
-            true
-        }.getOrDefault(false)
-
-        if (!opened) {
-            runCatching {
-                val fallback = Intent(Settings.ACTION_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                ctx.startActivity(fallback)
-            }
-        }
-    }
-
     fun toggleTestVoice() {
-        val isMale = _systemTtsVoiceGender.value == StoragePreferences.TTS_GENDER_MALE
+        val selectedVoice = _systemTtsVoiceName.value.orEmpty()
+        val isMale = _systemTtsVoiceGender.value == StoragePreferences.TTS_GENDER_MALE ||
+            selectedVoice.contains("male", ignoreCase = true) ||
+            selectedVoice.contains("thd", ignoreCase = true)
         val sampleText = if (isMale) {
             "สวัสดีครับ ยินดีต้อนรับเข้าสู่ระบบผู้ช่วยอัจฉริยะ นี่คือเสียงทดสอบการอ่านออกเสียงภาษาไทยครับ"
         } else {
