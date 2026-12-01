@@ -11,6 +11,9 @@ class StoragePreferences(context: Context) {
 
     companion object {
         private const val KEY_URI = "model_storage_uri"
+        const val TTS_GENDER_AUTO = "auto"
+        const val TTS_GENDER_FEMALE = "female"
+        const val TTS_GENDER_MALE = "male"
     }
 
     var modelStorageUri: Uri?
@@ -19,8 +22,31 @@ class StoragePreferences(context: Context) {
 
     /** Speech rate for Android Native TTS (0.7f - 1.5f). */
     var systemTtsRate: Float
-        get() = prefs.getFloat("system_tts_rate", 1.04f)
+        get() = prefs.getFloat("system_tts_rate", 1.00f)
         set(value) = prefs.edit { putFloat("system_tts_rate", value) }
+
+    /** Voice pitch for Android Native TTS (0.75f - 1.25f). */
+    var systemTtsPitch: Float
+        get() = prefs.getFloat("system_tts_pitch", 1.00f)
+        set(value) = prefs.edit { putFloat("system_tts_pitch", value) }
+
+    /** Preferred voice gender: auto, female, male. */
+    var systemTtsVoiceGender: String
+        get() = prefs.getString("system_tts_voice_gender", TTS_GENDER_AUTO) ?: TTS_GENDER_AUTO
+        set(value) = prefs.edit { putString("system_tts_voice_gender", value) }
+
+    /** Specific Android TTS Voice.name chosen by the user (null = auto by gender). */
+    var systemTtsVoiceName: String?
+        get() = prefs.getString("system_tts_voice_name", null)
+        set(value) = prefs.edit {
+            if (value.isNullOrBlank()) remove("system_tts_voice_name")
+            else putString("system_tts_voice_name", value)
+        }
+
+    /** Natural tone & prosody enhancement (clean markdown/emojis and natural pauses). */
+    var systemTtsNaturalTone: Boolean
+        get() = prefs.getBoolean("system_tts_natural_tone", true)
+        set(value) = prefs.edit { putBoolean("system_tts_natural_tone", value) }
 
     /** Play a chime when generation finishes while the app is backgrounded. */
     var soundOnCompletion: Boolean
@@ -34,9 +60,6 @@ class StoragePreferences(context: Context) {
 
     /**
      * Disable llama.cpp CPU weight repacking (load weights memory-mapped only).
-     * OFF by default -> repacking stays on, which is faster but allocates a
-     * second resident copy of the weights (~2x footprint) and can OOM-crash
-     * large models on low-RAM devices.
      */
     var repackEnabled: Boolean
         get() = !prefs.getBoolean("disable_repack", false)
@@ -72,8 +95,6 @@ class StoragePreferences(context: Context) {
         prefs.edit { putString("gen_params_$filename", encoded) }
     }
 
-    // --- Per-Model Tool Enablement (Isolated per model, OFF by default) ---
-
     fun isModelToolEnabled(filename: String, toolName: String): Boolean {
         val perModelKey = "model_tool_${filename}_$toolName"
         if (prefs.contains(perModelKey)) {
@@ -93,7 +114,6 @@ class StoragePreferences(context: Context) {
         }
     }
 
-    // Legacy compatibility wrappers (mapped to per-model isolation)
     fun isToolEnabledDefault(toolName: String): Boolean {
         return prefs.getBoolean("tool_enabled_$toolName", false)
     }
@@ -114,8 +134,6 @@ class StoragePreferences(context: Context) {
     fun effectiveToolEnabled(filename: String, toolName: String): Boolean {
         return isModelToolEnabled(filename, toolName)
     }
-
-    // --- Per-Model System Prompt Binding ---
 
     fun getModelSystemPromptId(filename: String): String? {
         return prefs.getString("model_prompt_id_$filename", null)
@@ -160,8 +178,6 @@ class StoragePreferences(context: Context) {
         }
     }
 
-    // --- Detected model capabilities cache ---
-
     fun getDetectedCaps(filename: String): Pair<Boolean, Boolean>? {
         if (!prefs.contains("caps_tools_$filename")) return null
         return Pair(
@@ -176,8 +192,6 @@ class StoragePreferences(context: Context) {
             putBoolean("caps_thinking_$filename", supportsThinking)
         }
     }
-
-    // --- One-time "image support available" chat nudge ---
 
     fun wasVisionModuleHintShown(filename: String): Boolean {
         return prefs.getBoolean("vision_hint_$filename", false)

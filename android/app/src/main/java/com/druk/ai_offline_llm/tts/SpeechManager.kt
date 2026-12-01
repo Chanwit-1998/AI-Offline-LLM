@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.druk.ai_offline_llm.storage.StoragePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,13 @@ data class SpeechPlaybackState(
     val isGenerating: Boolean = false,
     val isPlaying: Boolean = false,
     val errorMessage: String? = null
+)
+
+data class SystemTtsVoiceOption(
+    val name: String,
+    val displayName: String,
+    val genderTag: String,
+    val isNetworkRequired: Boolean
 )
 
 class SpeechManager private constructor(context: Context) {
@@ -45,9 +53,24 @@ class SpeechManager private constructor(context: Context) {
     private val _state = MutableStateFlow(SpeechPlaybackState())
     val state: StateFlow<SpeechPlaybackState> = _state.asStateFlow()
 
+    private val _availableThaiVoices = MutableStateFlow<List<SystemTtsVoiceOption>>(emptyList())
+    val availableThaiVoices: StateFlow<List<SystemTtsVoiceOption>> = _availableThaiVoices.asStateFlow()
+
     init {
         runCatching {
             File(appContext.filesDir, "f5_tts_models").deleteRecursively()
+        }
+        ensureNativeTts()
+    }
+
+    fun refreshVoices() {
+        val tts = nativeTts
+        if (tts != null && nativeTtsReady) {
+            scanThaiVoicesInternal(tts)
+        } else {
+            nativeTts = null
+            nativeTtsReady = false
+            ensureNativeTts()
         }
     }
 
@@ -92,6 +115,7 @@ class SpeechManager private constructor(context: Context) {
         engine = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 nativeTtsReady = true
+                engine?.let { scanThaiVoicesInternal(it) }
                 engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         val cur = _state.value
@@ -138,13 +162,80 @@ class SpeechManager private constructor(context: Context) {
         nativeTts = engine
     }
 
+    private fun classifyVoiceGender(voice: Voice): String {
+        val featuresStr = runCatching { voice.features?.joinToString(" ") }.getOrNull().orEmpty()
+        val meta = "${voice.name} $featuresStr".lowercase()
+        val femaleTokens = listOf("female", "-f0", "_f0", "woman", "girl", "mol", "ied", "premwadee", "achara", "kanya")
+        if (femaleTokens.any { it in meta }) {
+            return StoragePreferences.TTS_GENDER_FEMALE
+        }
+        val maleTokens = listOf("male", "-m0", "_m0", "man", "boy", "mij", "niwat", "pattara", "nattapong")
+        if (maleTokens.any { it in meta }) {
+            return StoragePreferences.TTS_GENDER_MALE
+        }
+        return "unknown"
+    }
+
+    private fun scanThaiVoicesInternal(tts: TextToSpeech) {
+        val voices = runCatching { tts.voices }.getOrNull().orEmpty()
+        val thaiVoices = voices.filter { v ->
+            v.locale.language.equals("th", ignoreCase = true)
+        }.sortedWith(
+            compareBy<Voice> { it.isNetworkConnectionRequired }
+                .thenBy { it.name.lowercase() }
+        )
+
+        var femaleIdx = 0
+        var maleIdx = 0
+        var unknownIdx = 0
+
+        val mapped = thaiVoices.map { v ->
+            val gender = classifyVoiceGender(v)
+            val netLabel = if (v.isNetworkConnectionRequired) "ออนไลน์" else "ออฟไลน์"
+            val shortTag = v.name
+                .removePrefix("th-th-x-")
+                .removePrefix("th-TH-x-")
+                .removeSuffix("-local")
+                .removeSuffix("-network")
+                .take(14)
+
+            val label = when (gender) {
+                StoragePreferences.TTS_GENDER_FEMALE -> {
+                    femaleIdx++
+                    "เสียงหญิง #$femaleIdx ($shortTag • $netLabel)"
+                }
+                StoragePreferences.TTS_GENDER_MALE -> {
+                    maleIdx++
+                    "เสียงชาย #$maleIdx ($shortTag • $netLabel)"
+                }
+                else -> {
+                    unknownIdx++
+                    "เสียงระบบ #$unknownIdx ($shortTag • $netLabel)"
+                }
+            }
+
+            SystemTtsVoiceOption(
+                name = v.name,
+                displayName = label,
+                genderTag = gender,
+                isNetworkRequired = v.isNetworkConnectionRequired
+            )
+        }
+        _availableThaiVoices.value = mapped
+    }
+
     private fun speakWithNativeInternal(key: String, text: String) {
         val tts = nativeTts ?: return
-        val hasThai = text.any { ch -> ch in '\u0E00'..'\u0E7F' }
+        val processedText = if (prefs.systemTtsNaturalTone) {
+            enhanceThaiProsody(text)
+        } else {
+            text
+        }
+        val hasThai = processedText.any { ch -> ch in '\u0E00'..'\u0E7F' }
         val targetLocale = if (hasThai) Locale("th", "TH") else Locale.getDefault()
         configureNaturalSpeech(tts, targetLocale)
 
-        val chunks = splitSpeechChunks(text)
+        val chunks = splitSpeechChunks(processedText)
         val params = Bundle()
         chunks.forEachIndexed { index, chunk ->
             val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
@@ -154,6 +245,23 @@ class SpeechManager private constructor(context: Context) {
             }
             tts.speak(chunk, queueMode, params, utteranceId)
         }
+    }
+
+    private fun enhanceThaiProsody(raw: String): String {
+        var cleaned = raw
+            .replace(Regex("```[\\s\\S]*?```"), " โค้ดตัวอย่าง ")
+            .replace(Regex("`([^`]+)`"), "$1")
+            .replace(Regex("https?://\\S+"), " ลิงก์เว็บไซต์ ")
+            .replace(Regex("[*_~#>|]+"), " ")
+            .replace(Regex("[\\p{So}\\p{Cn}]"), " ")
+            .replace(Regex("\\s*\\n+\\s*"), ". ")
+            .replace(Regex("\\s*[:;—–]\\s*"), ", ")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+        if (cleaned.isEmpty()) {
+            cleaned = raw.trim()
+        }
+        return cleaned
     }
 
     private fun configureNaturalSpeech(tts: TextToSpeech, locale: Locale) {
@@ -170,23 +278,50 @@ class SpeechManager private constructor(context: Context) {
 
         val voices = runCatching { tts.voices }.getOrNull().orEmpty()
         val matchingVoices = voices.filter { voice ->
-            voice.locale.language.equals(chosenLocale.language, ignoreCase = true) &&
-                !voice.isNetworkConnectionRequired
-        }.ifEmpty {
-            voices.filter { voice ->
-                voice.locale.language.equals(chosenLocale.language, ignoreCase = true)
+            voice.locale.language.equals(chosenLocale.language, ignoreCase = true)
+        }.sortedBy { it.isNetworkConnectionRequired }
+
+        val desiredGender = prefs.systemTtsVoiceGender
+        val explicitVoiceName = prefs.systemTtsVoiceName
+
+        val selectedVoice: Voice? = when {
+            !explicitVoiceName.isNullOrBlank() -> {
+                matchingVoices.firstOrNull { it.name == explicitVoiceName }
             }
-        }
-        val preferredVoice = matchingVoices.firstOrNull { voice ->
+            desiredGender == StoragePreferences.TTS_GENDER_FEMALE -> {
+                matchingVoices.firstOrNull { classifyVoiceGender(it) == StoragePreferences.TTS_GENDER_FEMALE }
+            }
+            desiredGender == StoragePreferences.TTS_GENDER_MALE -> {
+                matchingVoices.firstOrNull { classifyVoiceGender(it) == StoragePreferences.TTS_GENDER_MALE }
+            }
+            else -> null
+        } ?: matchingVoices.firstOrNull { voice ->
             val name = voice.name.lowercase()
-            "th-th" in name || "neural" in name || "wavenet" in name || "high" in name || "default" in name
+            !voice.isNetworkConnectionRequired &&
+                ("th-th" in name || "neural" in name || "wavenet" in name || "high" in name || "default" in name)
         } ?: matchingVoices.firstOrNull()
-        if (preferredVoice != null) {
-            runCatching { tts.voice = preferredVoice }
+
+        val actualGender = if (selectedVoice != null) {
+            runCatching { tts.voice = selectedVoice }
+            classifyVoiceGender(selectedVoice)
+        } else {
+            "unknown"
         }
 
-        tts.setPitch(if (chosenLocale.language == "th") 1.02f else 1.0f)
-        tts.setSpeechRate(prefs.systemTtsRate.coerceIn(0.6f, 1.8f))
+        var pitch = prefs.systemTtsPitch.coerceIn(0.75f, 1.25f)
+        if (explicitVoiceName.isNullOrBlank()) {
+            if (desiredGender == StoragePreferences.TTS_GENDER_MALE && actualGender != StoragePreferences.TTS_GENDER_MALE) {
+                pitch = (pitch - 0.13f).coerceIn(0.70f, 1.30f)
+            } else if (desiredGender == StoragePreferences.TTS_GENDER_FEMALE && actualGender != StoragePreferences.TTS_GENDER_FEMALE) {
+                pitch = (pitch + 0.05f).coerceIn(0.70f, 1.30f)
+            }
+        }
+        if (prefs.systemTtsNaturalTone && kotlin.math.abs(pitch - 1.0f) < 0.01f && desiredGender == StoragePreferences.TTS_GENDER_AUTO) {
+            pitch = 1.02f
+        }
+
+        tts.setPitch(pitch)
+        tts.setSpeechRate(prefs.systemTtsRate.coerceIn(0.7f, 1.5f))
     }
 
     private fun splitSpeechChunks(text: String, maxLength: Int = 220): List<String> {
