@@ -26,10 +26,6 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
-import java.nio.IntBuffer
-import java.nio.LongBuffer
-import java.nio.ShortBuffer
 import java.util.zip.ZipInputStream
 
 data class ReferenceVoiceItem(
@@ -57,9 +53,6 @@ class F5TtsEngine(private val context: Context) {
 
     private val mutex = Mutex()
     private var env: OrtEnvironment? = null
-    private var preprocessSession: OrtSession? = null
-    private var transformerSession: OrtSession? = null
-    private var vocoderSession: OrtSession? = null
     private var vocabMap: Map<String, Int> = emptyMap()
 
     @Volatile
@@ -182,7 +175,7 @@ class F5TtsEngine(private val context: Context) {
                 if (!isInternalModelReady()) {
                     error("ไฟล์โมเดล F5-TTS ไม่ครบถ้วน (ต้องมี Preprocess, Transformer, Vocoder และ vocab.json)")
                 }
-                closeSessionsLocked()
+                vocabMap = emptyMap()
                 Unit
             }
         }
@@ -243,15 +236,12 @@ class F5TtsEngine(private val context: Context) {
         }.getOrDefault("")
     }
 
-    private fun ensureSessionsLoadedLocked() {
-        if (preprocessSession != null && transformerSession != null && vocoderSession != null && vocabMap.isNotEmpty()) {
-            return
-        }
+    private fun ensureVocabLoadedLocked() {
+        if (vocabMap.isNotEmpty()) return
         val dir = getInternalModelDir()
         if (!isInternalModelReady()) {
             error("ยังไม่ได้นำเข้าโมเดล F5-TTS กรุณาไปที่ การตั้งค่า > เสียงและการสั่น")
         }
-
         val vocabJson = File(dir, VOCAB_FILE).readText(Charsets.UTF_8)
         val rootObj = JSONObject(vocabJson)
         val vObj = if (rootObj.has("vocab")) rootObj.getJSONObject("vocab") else rootObj
@@ -263,34 +253,24 @@ class F5TtsEngine(private val context: Context) {
             if (v >= 0) parsedVocab[k] = v
         }
         vocabMap = parsedVocab
+    }
 
-        val ortEnv = env ?: OrtEnvironment.getEnvironment().also { env = it }
+    private fun createLowMemorySessionOptions(): OrtSession.SessionOptions {
         val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
-        val opts = OrtSession.SessionOptions().apply {
+        return OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads)
             setInterOpNumThreads(1)
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+            setCPUArenaAllocator(false)
+            setMemoryPatternOptimization(false)
         }
-
-        preprocessSession = ortEnv.createSession(File(dir, PREPROCESS_FILE).absolutePath, opts)
-        transformerSession = ortEnv.createSession(File(dir, TRANSFORMER_FILE).absolutePath, opts)
-        vocoderSession = ortEnv.createSession(File(dir, VOCODER_FILE).absolutePath, opts)
     }
 
     suspend fun unloadSessions() = withContext(Dispatchers.IO) {
         mutex.withLock {
-            closeSessionsLocked()
+            vocabMap = emptyMap()
+            System.gc()
         }
-    }
-
-    private fun closeSessionsLocked() {
-        runCatching { preprocessSession?.close() }
-        runCatching { transformerSession?.close() }
-        runCatching { vocoderSession?.close() }
-        preprocessSession = null
-        transformerSession = null
-        vocoderSession = null
-        System.gc()
     }
 
     fun stopPlayback() {
@@ -346,8 +326,8 @@ class F5TtsEngine(private val context: Context) {
                 if (stopRequested || !isActive) break
                 val generatedPcm = mutex.withLock {
                     if (stopRequested) return@withLock ShortArray(0)
-                    ensureSessionsLoadedLocked()
-                    synthesizeChunkLocked(
+                    ensureVocabLoadedLocked()
+                    synthesizeChunkStagedLocked(
                         refShorts = refShorts,
                         refText = voice.scriptText,
                         genText = chunk,
@@ -365,21 +345,19 @@ class F5TtsEngine(private val context: Context) {
         }
     }
 
-    private fun synthesizeChunkLocked(
+    private fun synthesizeChunkStagedLocked(
         refShorts: ShortArray,
         refText: String,
         genText: String,
         nfeSteps: Int
     ): ShortArray {
-        val ortEnv = env!!
-        val pre = preprocessSession!!
-        val trans = transformerSession!!
-        val voc = vocoderSession!!
+        val dir = getInternalModelDir()
+        val ortEnv = env ?: OrtEnvironment.getEnvironment().also { env = it }
 
         val allowed = vocabMap.keys
         val refIpa = ThaiG2P.textToIpa(refText, allowed)
         val genIpa = ThaiG2P.textToIpa(genText, allowed)
-        val combinedIpa = (refIpa + " " + genIpa).trim()
+        val combinedIpa = (refIpa + " " + genIpa).trim().ifEmpty { " " }
 
         val textIds = IntArray(combinedIpa.length) { idx ->
             vocabMap[combinedIpa[idx].toString()] ?: 0
@@ -391,95 +369,207 @@ class F5TtsEngine(private val context: Context) {
         val genBytesLen = genIpa.toByteArray(Charsets.UTF_8).size.coerceAtLeast(1)
         val localSpeed = if (genBytesLen < 10) 0.55f else 1.0f
         val duration = refAudioLen + ((refAudioLen.toFloat() / refBytesLen) * genBytesLen / localSpeed).toInt()
-        val maxDuration = maxOf(maxOf(textIds.size, condSignalLen) + 1, duration).toLong()
+        val maxDuration = maxOf(maxOf(textIds.size, condSignalLen) + 1, duration)
+            .coerceAtMost(2400)
+            .toLong()
 
-        val audioInputInfo = pre.inputInfo["audio"]?.info as? TensorInfo
-        val audioTensor = createAudioInputTensor(ortEnv, refShorts, audioInputInfo?.type)
-        val textTensor = OnnxTensor.createTensor(
-            ortEnv,
-            IntBuffer.wrap(textIds),
-            longArrayOf(1L, textIds.size.toLong())
-        )
-        val durationTensor = OnnxTensor.createTensor(
-            ortEnv,
-            LongBuffer.wrap(longArrayOf(maxDuration)),
-            longArrayOf(1L)
-        )
-
-        var preResult: OrtSession.Result? = null
-        var prevStepResult: OrtSession.Result? = null
-        var vocResult: OrtSession.Result? = null
+        var noiseTensor: OnnxTensor? = null
+        var ropeCosQ: OnnxTensor? = null
+        var ropeSinQ: OnnxTensor? = null
+        var ropeCosK: OnnxTensor? = null
+        var ropeSinK: OnnxTensor? = null
+        var catMelText: OnnxTensor? = null
+        var catMelTextDrop: OnnxTensor? = null
+        var refSignalLen: OnnxTensor? = null
 
         try {
-            preResult = pre.run(
-                mapOf(
-                    "audio" to audioTensor,
-                    "text_ids" to textTensor,
-                    "max_duration" to durationTensor
-                )
-            )
-
-            val initNoise = preResult.get("noise").orElseThrow() as OnnxTensor
-            val ropeCosQ = preResult.get("rope_cos_q").orElseThrow() as OnnxTensor
-            val ropeSinQ = preResult.get("rope_sin_q").orElseThrow() as OnnxTensor
-            val ropeCosK = preResult.get("rope_cos_k").orElseThrow() as OnnxTensor
-            val ropeSinK = preResult.get("rope_sin_k").orElseThrow() as OnnxTensor
-            val catMelText = preResult.get("cat_mel_text").orElseThrow() as OnnxTensor
-            val catMelTextDrop = preResult.get("cat_mel_text_drop").orElseThrow() as OnnxTensor
-            val refSignalLen = preResult.get("ref_signal_len").orElseThrow() as OnnxTensor
-
-            val stepInputName = trans.inputNames.firstOrNull {
-                it !in setOf("noise", "rope_cos_q", "rope_sin_q", "rope_cos_k", "rope_sin_k", "cat_mel_text", "cat_mel_text_drop")
-            } ?: "time_step.1"
-
-            var currentNoise = initNoise
-            for (step in 0 until nfeSteps) {
-                if (stopRequested) return ShortArray(0)
-                val stepTensor = OnnxTensor.createTensor(
-                    ortEnv,
-                    IntBuffer.wrap(intArrayOf(step)),
-                    longArrayOf(1L)
-                )
-                val nextResult = try {
-                    trans.run(
-                        mapOf(
-                            "noise" to currentNoise,
-                            "rope_cos_q" to ropeCosQ,
-                            "rope_sin_q" to ropeSinQ,
-                            "rope_cos_k" to ropeCosK,
-                            "rope_sin_k" to ropeSinK,
-                            "cat_mel_text" to catMelText,
-                            "cat_mel_text_drop" to catMelTextDrop,
-                            stepInputName to stepTensor
-                        )
-                    )
-                } finally {
-                    stepTensor.close()
+            // Stage 1: Preprocess.onnx (load -> run -> clone outputs -> close immediately)
+            createLowMemorySessionOptions().use { opts ->
+                ortEnv.createSession(File(dir, PREPROCESS_FILE).absolutePath, opts).use { pre ->
+                    val audioInputInfo = pre.inputInfo["audio"]?.info as? TensorInfo
+                    val audioTensor = createDirectAudioTensor(ortEnv, refShorts, audioInputInfo?.type)
+                    val textTensor = createDirectIntTensor(ortEnv, textIds, longArrayOf(1L, textIds.size.toLong()))
+                    val durationTensor = createDirectLongTensor(ortEnv, longArrayOf(maxDuration), longArrayOf(1L))
+                    try {
+                        pre.run(
+                            mapOf(
+                                "audio" to audioTensor,
+                                "text_ids" to textTensor,
+                                "max_duration" to durationTensor
+                            )
+                        ).use { preRes ->
+                            noiseTensor = cloneToDirectTensor(ortEnv, preRes.get("noise").orElseThrow() as OnnxTensor)
+                            ropeCosQ = cloneToDirectTensor(ortEnv, preRes.get("rope_cos_q").orElseThrow() as OnnxTensor)
+                            ropeSinQ = cloneToDirectTensor(ortEnv, preRes.get("rope_sin_q").orElseThrow() as OnnxTensor)
+                            ropeCosK = cloneToDirectTensor(ortEnv, preRes.get("rope_cos_k").orElseThrow() as OnnxTensor)
+                            ropeSinK = cloneToDirectTensor(ortEnv, preRes.get("rope_sin_k").orElseThrow() as OnnxTensor)
+                            catMelText = cloneToDirectTensor(ortEnv, preRes.get("cat_mel_text").orElseThrow() as OnnxTensor)
+                            catMelTextDrop = cloneToDirectTensor(ortEnv, preRes.get("cat_mel_text_drop").orElseThrow() as OnnxTensor)
+                            refSignalLen = cloneToDirectTensor(ortEnv, preRes.get("ref_signal_len").orElseThrow() as OnnxTensor)
+                        }
+                    } finally {
+                        audioTensor.close()
+                        textTensor.close()
+                        durationTensor.close()
+                    }
                 }
-                prevStepResult?.close()
-                prevStepResult = nextResult
-                currentNoise = nextResult.get("denoised").orElseThrow() as OnnxTensor
             }
 
-            vocResult = voc.run(
-                mapOf(
-                    "denoised" to currentNoise,
-                    "ref_signal_len" to refSignalLen
-                )
-            )
-            val outTensor = vocResult.get("output_audio").orElseThrow() as OnnxTensor
-            return extractOutputSamples(outTensor)
+            if (stopRequested) return ShortArray(0)
+
+            // Stage 2: Transformer.onnx (load -> run NFE loop -> close immediately to free 632MB)
+            createLowMemorySessionOptions().use { opts ->
+                ortEnv.createSession(File(dir, TRANSFORMER_FILE).absolutePath, opts).use { trans ->
+                    val stepInputName = trans.inputNames.firstOrNull {
+                        it !in setOf(
+                            "noise", "rope_cos_q", "rope_sin_q",
+                            "rope_cos_k", "rope_sin_k",
+                            "cat_mel_text", "cat_mel_text_drop"
+                        )
+                    } ?: "time_step.1"
+
+                    for (step in 0 until nfeSteps) {
+                        if (stopRequested) return ShortArray(0)
+                        val stepTensor = createDirectIntTensor(ortEnv, intArrayOf(step), longArrayOf(1L))
+                        val nextNoise = try {
+                            trans.run(
+                                mapOf(
+                                    "noise" to noiseTensor!!,
+                                    "rope_cos_q" to ropeCosQ!!,
+                                    "rope_sin_q" to ropeSinQ!!,
+                                    "rope_cos_k" to ropeCosK!!,
+                                    "rope_sin_k" to ropeSinK!!,
+                                    "cat_mel_text" to catMelText!!,
+                                    "cat_mel_text_drop" to catMelTextDrop!!,
+                                    stepInputName to stepTensor
+                                )
+                            ).use { stepRes ->
+                                cloneToDirectTensor(ortEnv, stepRes.get("denoised").orElseThrow() as OnnxTensor)
+                            }
+                        } finally {
+                            stepTensor.close()
+                        }
+                        noiseTensor?.close()
+                        noiseTensor = nextNoise
+                    }
+                }
+            }
+
+            // Free intermediate conditioning tensors before Vocoder
+            ropeCosQ?.close(); ropeCosQ = null
+            ropeSinQ?.close(); ropeSinQ = null
+            ropeCosK?.close(); ropeCosK = null
+            ropeSinK?.close(); ropeSinK = null
+            catMelText?.close(); catMelText = null
+            catMelTextDrop?.close(); catMelTextDrop = null
+
+            if (stopRequested) return ShortArray(0)
+
+            // Stage 3: Vocoder.onnx (load -> decode waveform -> close immediately)
+            createLowMemorySessionOptions().use { opts ->
+                ortEnv.createSession(File(dir, VOCODER_FILE).absolutePath, opts).use { voc ->
+                    voc.run(
+                        mapOf(
+                            "denoised" to noiseTensor!!,
+                            "ref_signal_len" to refSignalLen!!
+                        )
+                    ).use { vocRes ->
+                        val outTensor = vocRes.get("output_audio").orElseThrow() as OnnxTensor
+                        return extractOutputSamples(outTensor)
+                    }
+                }
+            }
         } finally {
-            runCatching { vocResult?.close() }
-            runCatching { prevStepResult?.close() }
-            runCatching { preResult?.close() }
-            runCatching { audioTensor.close() }
-            runCatching { textTensor.close() }
-            runCatching { durationTensor.close() }
+            runCatching { noiseTensor?.close() }
+            runCatching { ropeCosQ?.close() }
+            runCatching { ropeSinQ?.close() }
+            runCatching { ropeCosK?.close() }
+            runCatching { ropeSinK?.close() }
+            runCatching { catMelText?.close() }
+            runCatching { catMelTextDrop?.close() }
+            runCatching { refSignalLen?.close() }
         }
     }
 
-    private fun createAudioInputTensor(
+    private fun cloneToDirectTensor(env: OrtEnvironment, src: OnnxTensor): OnnxTensor {
+        val info = src.info
+        val shape = info.shape
+        return when (info.type) {
+            OnnxJavaType.FLOAT -> {
+                val fb = src.floatBuffer
+                val buf = ByteBuffer.allocateDirect(fb.remaining() * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asFloatBuffer()
+                buf.put(fb)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape)
+            }
+            OnnxJavaType.INT32 -> {
+                val ib = src.intBuffer
+                val buf = ByteBuffer.allocateDirect(ib.remaining() * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asIntBuffer()
+                buf.put(ib)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape)
+            }
+            OnnxJavaType.INT64 -> {
+                val lb = src.longBuffer
+                val buf = ByteBuffer.allocateDirect(lb.remaining() * 8)
+                    .order(ByteOrder.nativeOrder())
+                    .asLongBuffer()
+                buf.put(lb)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape)
+            }
+            OnnxJavaType.INT16 -> {
+                val sb = src.shortBuffer
+                val buf = ByteBuffer.allocateDirect(sb.remaining() * 2)
+                    .order(ByteOrder.nativeOrder())
+                    .asShortBuffer()
+                buf.put(sb)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape)
+            }
+            OnnxJavaType.FLOAT16 -> {
+                val sb = src.shortBuffer
+                val buf = ByteBuffer.allocateDirect(sb.remaining() * 2)
+                    .order(ByteOrder.nativeOrder())
+                    .asShortBuffer()
+                buf.put(sb)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape, OnnxJavaType.FLOAT16)
+            }
+            else -> {
+                val bb = src.byteBuffer
+                val buf = ByteBuffer.allocateDirect(bb.remaining())
+                    .order(ByteOrder.nativeOrder())
+                buf.put(bb)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape, info.type)
+            }
+        }
+    }
+
+    private fun createDirectIntTensor(env: OrtEnvironment, data: IntArray, shape: LongArray): OnnxTensor {
+        val buf = ByteBuffer.allocateDirect(data.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asIntBuffer()
+        buf.put(data)
+        buf.rewind()
+        return OnnxTensor.createTensor(env, buf, shape)
+    }
+
+    private fun createDirectLongTensor(env: OrtEnvironment, data: LongArray, shape: LongArray): OnnxTensor {
+        val buf = ByteBuffer.allocateDirect(data.size * 8)
+            .order(ByteOrder.nativeOrder())
+            .asLongBuffer()
+        buf.put(data)
+        buf.rewind()
+        return OnnxTensor.createTensor(env, buf, shape)
+    }
+
+    private fun createDirectAudioTensor(
         env: OrtEnvironment,
         shorts: ShortArray,
         javaType: OnnxJavaType?
@@ -487,15 +577,32 @@ class F5TtsEngine(private val context: Context) {
         val shape = longArrayOf(1L, 1L, shorts.size.toLong())
         return when (javaType) {
             OnnxJavaType.FLOAT -> {
-                val floats = FloatArray(shorts.size) { shorts[it] / 32768.0f }
-                OnnxTensor.createTensor(env, FloatBuffer.wrap(floats), shape)
+                val buf = ByteBuffer.allocateDirect(shorts.size * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asFloatBuffer()
+                for (s in shorts) {
+                    buf.put(s / 32768.0f)
+                }
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape)
             }
             OnnxJavaType.FLOAT16 -> {
-                val halfs = ShortArray(shorts.size) { floatToHalfBits(shorts[it] / 32768.0f) }
-                OnnxTensor.createTensor(env, ShortBuffer.wrap(halfs), shape, OnnxJavaType.FLOAT16)
+                val buf = ByteBuffer.allocateDirect(shorts.size * 2)
+                    .order(ByteOrder.nativeOrder())
+                    .asShortBuffer()
+                for (s in shorts) {
+                    buf.put(floatToHalfBits(s / 32768.0f))
+                }
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape, OnnxJavaType.FLOAT16)
             }
             else -> {
-                OnnxTensor.createTensor(env, ShortBuffer.wrap(shorts), shape)
+                val buf = ByteBuffer.allocateDirect(shorts.size * 2)
+                    .order(ByteOrder.nativeOrder())
+                    .asShortBuffer()
+                buf.put(shorts)
+                buf.rewind()
+                OnnxTensor.createTensor(env, buf, shape)
             }
         }
     }
@@ -631,9 +738,9 @@ class F5TtsEngine(private val context: Context) {
         }
         if (raw.size < 44) return ShortArray(0)
         val bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
-        if (bb.int != 0x46464952) return ShortArray(0) // "RIFF"
-        bb.int // chunk size
-        if (bb.int != 0x45564157) return ShortArray(0) // "WAVE"
+        if (bb.int != 0x46464952) return ShortArray(0)
+        bb.int
+        if (bb.int != 0x45564157) return ShortArray(0)
 
         var channels = 1
         var sampleRate = SAMPLE_RATE
@@ -644,16 +751,16 @@ class F5TtsEngine(private val context: Context) {
             val id = bb.int
             val size = bb.int
             if (size < 0 || size > bb.remaining()) break
-            if (id == 0x20746d66) { // "fmt "
+            if (id == 0x20746d66) {
                 val startPos = bb.position()
-                bb.short // audioFormat
+                bb.short
                 channels = bb.short.toInt()
                 sampleRate = bb.int
-                bb.int // byteRate
-                bb.short // blockAlign
+                bb.int
+                bb.short
                 bitsPerSample = bb.short.toInt()
                 bb.position(startPos + size)
-            } else if (id == 0x61746164) { // "data"
+            } else if (id == 0x61746164) {
                 pcmBytes = ByteArray(size)
                 bb.get(pcmBytes)
                 break
