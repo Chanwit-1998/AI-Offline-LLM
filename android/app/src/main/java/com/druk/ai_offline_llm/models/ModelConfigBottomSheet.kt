@@ -274,7 +274,7 @@ fun ModelConfigBottomSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val stepLabel = if (imgSettings.steps == 0) "อัตโนมัติ (1 Step)" else "${imgSettings.steps} Steps"
+                            val stepLabel = if (imgSettings.steps == 0) "อัตโนมัติ (แนะนำ)" else "${imgSettings.steps} Steps"
                             ConfigSlider(
                                 label = "จำนวนรอบวาด (Steps)",
                                 value = imgSettings.steps.toFloat(),
@@ -287,7 +287,7 @@ fun ModelConfigBottomSheet(
                                 }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                            val cfgLabel = if (imgSettings.cfgScale < 0f) "อัตโนมัติ (1.0)" else String.format("%.1f", imgSettings.cfgScale)
+                            val cfgLabel = if (imgSettings.cfgScale < 0f) "อัตโนมัติ (แนะนำ)" else String.format("%.1f", imgSettings.cfgScale)
                             ConfigSlider(
                                 label = "ความเข้มตามคำสั่ง (CFG)",
                                 value = if (imgSettings.cfgScale < 0f) 1.0f else imgSettings.cfgScale,

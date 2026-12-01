@@ -15,6 +15,12 @@ object StableDiffusionEngine {
         val cfgScale: Float,
     )
 
+    data class GenProgress(
+        val phase: Int,
+        val step: Int,
+        val totalSteps: Int,
+    )
+
     fun presetForModel(filename: String): GenPreset {
         val lower = filename.lowercase()
         val isFastDistilled = lower.contains("sdxs") ||
@@ -23,10 +29,18 @@ object StableDiffusionEngine {
             lower.contains("lcm") ||
             lower.contains("hyper")
         return if (isFastDistilled) {
-            GenPreset(width = 512, height = 512, steps = 1, cfgScale = 1.0f)
+            GenPreset(width = 384, height = 384, steps = 1, cfgScale = 1.0f)
         } else {
-            GenPreset(width = 512, height = 512, steps = 12, cfgScale = 7.0f)
+            GenPreset(width = 384, height = 384, steps = 6, cfgScale = 5.5f)
         }
+    }
+
+    fun getProgress(): GenProgress {
+        val packed = runCatching { nativeGetProgress() }.getOrDefault(0L)
+        val phase = ((packed ushr 32) and 0xFFL).toInt()
+        val step = ((packed ushr 16) and 0xFFFFL).toInt()
+        val total = (packed and 0xFFFFL).toInt()
+        return GenProgress(phase = phase, step = step, totalSteps = total)
     }
 
     /**
@@ -41,7 +55,7 @@ object StableDiffusionEngine {
         negativePrompt: String = "blurry, low quality, distorted, watermark, text",
         preset: GenPreset = presetForModel(modelKey),
         seed: Long = -1L,
-        threads: Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 6),
+        threads: Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
     ): String? {
         outputFile.parentFile?.mkdirs()
         return nativeGeneratePng(
@@ -76,6 +90,7 @@ object StableDiffusionEngine {
         threads: Int,
     ): String?
 
+    private external fun nativeGetProgress(): Long
     private external fun nativeCancel()
     private external fun nativeUnload()
 }

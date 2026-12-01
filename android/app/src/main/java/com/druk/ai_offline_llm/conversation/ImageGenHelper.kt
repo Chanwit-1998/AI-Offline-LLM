@@ -35,7 +35,7 @@ const val DEFAULT_NEGATIVE_PROMPT =
         "extra limbs, bad hands, missing fingers, cropped, jpeg artifacts"
 
 data class ImageGenSettings(
-    val resolution: Int = 512,
+    val resolution: Int = 384,
     val steps: Int = 0, // 0 = auto from model preset
     val cfgScale: Float = -1f, // -1f = auto from model preset
     val seed: Long = -1L,
@@ -50,7 +50,7 @@ object ImageGenPrefsStore {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val key = modelFilename.ifBlank { "default" }
         return ImageGenSettings(
-            resolution = prefs.getInt("${key}_res", 512),
+            resolution = prefs.getInt("${key}_res", 384),
             steps = prefs.getInt("${key}_steps", 0),
             cfgScale = prefs.getFloat("${key}_cfg", -1f),
             seed = prefs.getLong("${key}_seed", -1L),
@@ -84,10 +84,7 @@ object ImagePromptTranslator {
         val wasTranslated: Boolean
     )
 
-    // Budget for the subject part (each word = 1, each phrase separator = 1) so CLIP's
-    // 77-token limit does not cut the style/quality tags.
     private const val MAX_SUBJECT_TOKENS = 50
-
     private val whitespaceRegex = Regex("\\s+")
 
     private val thToEnDict: List<Pair<String, String>> = listOf(
@@ -209,7 +206,7 @@ object ImagePromptTranslator {
         "สมจริง" to "photorealistic",
         "ภาพถ่าย" to "photograph",
         "ภาพวาด" to "painting",
-        // History & World War I / II (People & Uniforms)
+        // History & World War I / II
         "ทหารราบ" to "infantry soldier",
         "ทหาร" to "soldier",
         "กองทัพ" to "military army",
@@ -224,7 +221,6 @@ object ImagePromptTranslator {
         "ฟาโรห์" to "ancient egyptian pharaoh",
         "ชาวบ้าน" to "villagers",
         "ผู้ลี้ภัย" to "refugees",
-        // History & War (Vehicles, Weapons & Gear)
         "รถถัง" to "vintage military tank",
         "เครื่องบินใบพัด" to "vintage propeller aircraft",
         "เครื่องบินรบ" to "warplane",
@@ -238,7 +234,6 @@ object ImagePromptTranslator {
         "หมวกเหล็ก" to "steel helmet",
         "หน้ากากกันแก๊ส" to "vintage gas mask",
         "ธง" to "flag banner",
-        // History & War (Battlefield & Settings)
         "สนามเพลาะ" to "war trench battlefield",
         "สมรภูมิ" to "battlefield",
         "ซากปรักหักพัง" to "war ruins",
@@ -252,7 +247,6 @@ object ImagePromptTranslator {
         "ค่ายทหาร" to "military camp",
         "ท่าเรือ" to "historic harbor port",
         "สะพาน" to "stone bridge",
-        // History & War (Action, Atmosphere & Film Styles)
         "สงคราม" to "war scene",
         "การรบ" to "battle",
         "ระเบิด" to "explosion",
@@ -266,7 +260,7 @@ object ImagePromptTranslator {
         "สารคดี" to "documentary style",
         "ภาพยนตร์สงคราม" to "cinematic war film still",
         "ดราม่า" to "dramatic cinematic lighting",
-        // Sci-Fi & Space (Ships, Tech & Worlds)
+        // Sci-Fi & Space
         "สถานีอวกาศ" to "space station",
         "ดาวเคราะห์" to "alien planet",
         "หลุมดำ" to "black hole",
@@ -296,7 +290,7 @@ object ImagePromptTranslator {
         "ตลาดน้ำ" to "floating market",
         "โคมยี่เป็ง" to "floating sky lanterns",
         "วิถีชีวิตไทย" to "traditional thai life",
-        // Horror & Mystery (Moods, Entities & Settings)
+        // Horror & Mystery
         "ผี" to "ghostly spirit",
         "ปีศาจ" to "demon",
         "ซอมบี้" to "zombie",
@@ -312,7 +306,7 @@ object ImagePromptTranslator {
         "ขนลุก" to "eerie",
         "ลึกลับน่าค้นหา" to "mysterious",
         "บรรยากาศวังเวง" to "haunting atmosphere",
-        // Fantasy & Magic (Creatures, Realms & Spells)
+        // Fantasy & Magic
         "เวทมนตร์" to "magic aura",
         "คฑาเวทมนตร์" to "magic staff",
         "หนังสือเวทมนตร์" to "ancient spellbook",
@@ -325,7 +319,7 @@ object ImagePromptTranslator {
         "วิหารลอยฟ้า" to "floating sky temple",
         "ดินแดนแห่งความฝัน" to "dreamscape fantasy world",
         "แสงวิญญาณ" to "glowing spirit wisps",
-        // Wildlife & Nature (Extended Scenes & Animals)
+        // Wildlife & Nature
         "หมาป่าหิมะ" to "arctic white wolf",
         "สิงโตเจ้าป่า" to "majestic male lion",
         "ฉลาม" to "shark underwater",
@@ -357,7 +351,7 @@ object ImagePromptTranslator {
         "กล้องถ่ายรูป" to "vintage camera",
         "โน้ตบุ๊ก" to "laptop workspace",
         "โต๊ะทำงาน" to "desk workspace",
-        // Camera Angles, Framing & Shot Types (Great for Short Videos)
+        // Camera Angles & Lighting
         "ภาพระยะใกล้" to "close up shot",
         "ภาพมุมกว้าง" to "wide angle shot",
         "ภาพมุมสูง" to "aerial view",
@@ -366,7 +360,6 @@ object ImagePromptTranslator {
         "ฉากหลังเบลอ" to "shallow depth of field bokeh",
         "ภาพสมมาตร" to "symmetrical composition",
         "มุมมองบุคคลที่หนึ่ง" to "first person pov view",
-        // Weather, Sky & Lighting
         "พายุฝนฟ้าคะนอง" to "thunderstorm lightning rain",
         "หมอกหนา" to "dense misty fog",
         "แสงแดดอ่อนๆ" to "soft morning sunlight",
@@ -375,7 +368,7 @@ object ImagePromptTranslator {
         "แสงจันทร์" to "moonlit night",
         "เงาแดด" to "sunlight shadows",
         "ท้องฟ้าสีส้ม" to "golden orange sky",
-        // Professions, Sports & Dynamic Action
+        // Actions & Props
         "นักรบเกราะหนัก" to "heavy armored knight",
         "นักธนู" to "archer with bow",
         "นักผจญภัย" to "adventurer",
@@ -387,7 +380,6 @@ object ImagePromptTranslator {
         "กำลังว่ายน้ำ" to "swimming",
         "กำลังต่อสู้ดวลดาบ" to "sword duel action",
         "กำลังยืนมอง" to "standing looking out",
-        // Vehicles, Structures & Storytelling Props
         "เรือประมง" to "fishing boat",
         "เรือยอร์ช" to "luxury yacht",
         "เฮลิคอปเตอร์" to "helicopter",
@@ -401,18 +393,10 @@ object ImagePromptTranslator {
         "หีบสมบัติ" to "treasure chest",
         "แผนที่เก่า" to "vintage map parchment",
         "ตะเกียง" to "vintage oil lantern"
-
     ).sortedByDescending { it.first.length }
 
     private fun isThai(c: Char): Boolean = c in '\u0E00'..'\u0E7F'
 
-    /**
-     * Walks the text left to right. At each Thai character takes the longest dictionary entry
-     * that starts there (so "ภาพขาวดำ" wins over "ขาวดำ" and is never emitted twice).
-     * Unmapped Thai characters (including filler words like "สร้างภาพ", "หน่อย") are dropped.
-     * Non-Thai runs are kept and split on commas.
-     * Returns whole phrases in their original order.
-     */
     private fun segmentToPhrases(text: String): List<String> {
         val out = ArrayList<String>()
         val buffer = StringBuilder()
@@ -452,9 +436,6 @@ object ImagePromptTranslator {
         val original = rawPrompt.trim()
         val hasThai = original.any { isThai(it) }
 
-        // Phrase-level dedupe (whole phrase only, keeps first occurrence and original order),
-        // then cap by token budget without ever cutting a phrase in half
-        // (except a single phrase that alone exceeds the budget).
         val phrases = segmentToPhrases(original).distinctBy { it.lowercase() }
         val picked = ArrayList<String>()
         var budget = 0

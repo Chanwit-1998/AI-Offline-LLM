@@ -813,7 +813,16 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
 
             val elapsedSec = (System.currentTimeMillis() - startMs) / 1000f
-            if (errorMsg == null && outputFile.exists() && outputFile.length() > 0L) {
+            val cancelled = errorMsg?.contains("cancel", ignoreCase = true) == true
+            if (cancelled) {
+                outputFile.delete()
+                Snapshot.withMutableSnapshot {
+                    val current = uiState.messages.find { it.id == messageId }
+                    if (current != null && current.imageUri == null) {
+                        uiState.updateMessageContent(messageId, "ยกเลิกการสร้างรูปภาพแล้ว")
+                    }
+                }
+            } else if (errorMsg == null && outputFile.exists() && outputFile.length() > 0L) {
                 val contentUri = imageStore.imageContentUri(outputFile)
                 val caption = "สร้างเสร็จใน ${String.format(Locale.US, "%.1f", elapsedSec)} วินาที " +
                     "(${preset.width}×${preset.height})\nPrompt: $cleanPrompt"
@@ -1543,6 +1552,15 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
         if (activeImageModel != null) {
             runCatching { StableDiffusionEngine.cancel() }
+            Snapshot.withMutableSnapshot {
+                val last = uiState.messages.lastOrNull()
+                if (last != null && last.author == "Assistant" && last.imageUri == null &&
+                    (last.content.startsWith("[[IMG_GEN]]") || last.content.startsWith("Preparing "))
+                ) {
+                    uiState.updateMessageContent(last.id, "ยกเลิกการสร้างรูปภาพแล้ว")
+                }
+            }
+            _isGenerating.value = false
         }
         runtime.generatingJob?.cancel()
     }

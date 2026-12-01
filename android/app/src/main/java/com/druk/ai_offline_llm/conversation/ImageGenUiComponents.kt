@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,7 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.druk.sdcpp.StableDiffusionEngine
 import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -73,25 +73,36 @@ fun ImageGeneratingCard(
     val startMs = parts.getOrNull(1)?.toLongOrNull() ?: remember { System.currentTimeMillis() }
     val promptHint = parts.getOrNull(2).orEmpty()
 
-    var elapsedSec by remember { mutableLongStateOf(0L) }
-    var progressPct by remember { mutableIntStateOf(8) }
+    var progressPct by remember { mutableIntStateOf(5) }
+    var statusLabel by remember { mutableStateOf("กำลังเตรียมโมเดลภาพ...") }
 
     LaunchedEffect(startMs) {
         while (true) {
             val sec = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
-            elapsedSec = sec
-            // Smooth asymptotic progress curve up to 96%
-            val simulated = (10 + (86.0 * (1.0 - Math.exp(-sec / 16.0)))).toInt().coerceIn(8, 96)
-            progressPct = simulated
-            delay(350L)
+            val nativeProg = StableDiffusionEngine.getProgress()
+            when (nativeProg.phase) {
+                0 -> {
+                    statusLabel = "กำลังโหลดโมเดลภาพ (${sec}s)..."
+                    progressPct = (5 + (sec * 2).toInt()).coerceIn(5, 18)
+                }
+                1 -> {
+                    val total = nativeProg.totalSteps.coerceAtLeast(1)
+                    val cur = nativeProg.step.coerceIn(0, total)
+                    val ratio = cur.toFloat() / total.toFloat()
+                    statusLabel = "กำลังวาดภาพ (รอบ $cur/$total)..."
+                    progressPct = (18 + (ratio * 67f).toInt()).coerceIn(18, 85)
+                }
+                2 -> {
+                    statusLabel = "กำลังแปลงรายละเอียดภาพ (${sec}s)..."
+                    progressPct = 90
+                }
+                else -> {
+                    statusLabel = "กำลังบันทึกไฟล์ภาพ..."
+                    progressPct = 97
+                }
+            }
+            delay(250L)
         }
-    }
-
-    val statusLabel = when {
-        elapsedSec < 3L -> "กำลังตีความคำสั่ง..."
-        elapsedSec < 10L -> "ลองร่างภาพคร่าวๆ..."
-        elapsedSec < 20L -> "กำลังจัดฉากและลงสี..."
-        else -> "กำลังเก็บรายละเอียดภาพ..."
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "dot_matrix")
