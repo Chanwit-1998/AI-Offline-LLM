@@ -1,9 +1,8 @@
 package com.druk.ai_offline_llm.conversation
 
 import android.content.Intent
-import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -73,13 +73,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.druk.ai_offline_llm.R
-import java.util.Locale
-import java.util.UUID
-import kotlinx.coroutines.delay
-import android.net.Uri
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.druk.ai_offline_llm.R
+import com.druk.ai_offline_llm.tts.SpeechManager
 import java.io.File
+import kotlinx.coroutines.delay
 
 @Composable
 fun ChatItemBubble(
@@ -94,45 +93,35 @@ fun ChatItemBubble(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
 
-    // Text-to-Speech (อ่านออกเสียง) state and lifecycle management
-    var isSpeaking by remember { mutableStateOf(false) }
-    var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
+    val speechManager = remember(context) { SpeechManager.getInstance(context) }
+    val speechState by speechManager.state.collectAsStateWithLifecycle()
+    val speechKey = remember(message) {
+        "msg_${message.hashCode()}_${System.identityHashCode(message)}"
+    }
+    var triggeredSpeechHere by remember { mutableStateOf(false) }
 
-    DisposableEffect(context) {
-        var engine: TextToSpeech? = null
-        engine = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val thaiLocale = Locale("th", "TH")
-                val result = engine?.setLanguage(thaiLocale)
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine?.language = Locale.getDefault()
-                }
-                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        isSpeaking = true
-                    }
+    val isThisGenerating = speechState.activeKey == speechKey && speechState.isGenerating
+    val isThisPlaying = speechState.activeKey == speechKey && speechState.isPlaying
+    val isThisActive = isThisGenerating || isThisPlaying
 
-                    override fun onDone(utteranceId: String?) {
-                        isSpeaking = false
-                    }
-
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        isSpeaking = false
-                    }
-
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        isSpeaking = false
-                    }
-                })
-                ttsInstance = engine
+    LaunchedEffect(speechState.activeKey, speechState.errorMessage) {
+        if (triggeredSpeechHere) {
+            val err = speechState.errorMessage
+            if (!err.isNullOrBlank()) {
+                Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                speechManager.clearError()
+                triggeredSpeechHere = false
+            } else if (speechState.activeKey != speechKey) {
+                triggeredSpeechHere = false
             }
         }
+    }
+
+    DisposableEffect(speechKey) {
         onDispose {
-            engine?.stop()
-            engine?.shutdown()
-            ttsInstance = null
-            isSpeaking = false
+            if (speechManager.state.value.activeKey == speechKey) {
+                speechManager.stop()
+            }
         }
     }
 
@@ -158,8 +147,6 @@ fun ChatItemBubble(
         } else if (isWaitingForResponse) {
             ThinkingIndicator()
         } else {
-            // Tool rounds: render each round's thinking immediately before its
-            // tool call(s), in chronological order.
             if (hasToolCalls) {
                 val thinkingText = stringResource(R.string.thinking)
                 val inputLabel = stringResource(R.string.tool_call_input)
@@ -201,12 +188,10 @@ fun ChatItemBubble(
                 }
             }
 
-            // If still generating after tool calls, show thinking indicator
             if (isGenerating && hasToolCalls && message.content.isEmpty()) {
                 ThinkingIndicator()
             }
 
-            // Post-tool thinking + Response (split into normal text & styled code blocks)
             val hasThinking = split.thinkingContent.isNotEmpty()
 
             if (hasThinking) {
@@ -271,13 +256,11 @@ fun ChatItemBubble(
             )
         }
 
-
-
         if (showActions) {
             message.attachmentPath?.let { ap ->
                 AttachmentChip(path = ap, name = message.attachmentName)
             }
-                        if (message.author.equals("Assistant", ignoreCase = true)) {
+            if (message.author.equals("Assistant", ignoreCase = true)) {
                 HtmlPreviewCard(content = message.content)
             }
             if (message.responseTokens + message.thinkingTokens > 0) {
@@ -299,8 +282,6 @@ fun ChatItemBubble(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Bottom action bar: left group (Copy, Upvote, Downvote, Read Aloud, Share, Branch)
-            // + far-right Reset/Regenerate button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -311,102 +292,100 @@ fun ChatItemBubble(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 1. Copy full message
-                    IconButton(
-                        onClick = {
-                            clipboardManager.setText(AnnotatedString(stripThinkTags(message.content)))
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(id = R.string.copy),
-                            modifier = Modifier.size(17.dp),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
+                        IconButton(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(stripThinkTags(message.content)))
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(id = R.string.copy),
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
 
-                    // 4. Read Aloud (ปุ่มอ่านออกเสียง)
-                    IconButton(
-                        onClick = {
-                            val tts = ttsInstance ?: return@IconButton
-                            if (isSpeaking) {
-                                tts.stop()
-                                isSpeaking = false
-                            } else {
-                                val textToRead = cleanTextForSpeech(
-                                    split.responseContent.ifBlank { stripThinkTags(message.content) }
-                                )
-                                if (textToRead.isNotBlank()) {
-                                    isSpeaking = true
-                                    val hasThai = textToRead.any { ch -> ch in '\u0E00'..'\u0E7F' }
-                                    val targetLocale = if (hasThai) Locale("th", "TH") else Locale.getDefault()
-                                    configureNaturalSpeech(tts, targetLocale)
-                                    val chunks = splitSpeechChunks(textToRead)
-                                    val params = Bundle()
-                                    chunks.forEachIndexed { index, chunk ->
-                                        val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                                        val utteranceId = UUID.randomUUID().toString()
-                                        tts.speak(chunk, queueMode, params, utteranceId)
+                        // 4. Read Aloud (รองรับทั้ง Android TTS และ F5-TTS ONNX)
+                        IconButton(
+                            onClick = {
+                                if (isThisActive) {
+                                    triggeredSpeechHere = false
+                                    speechManager.stop()
+                                } else {
+                                    val textToRead = cleanTextForSpeech(
+                                        split.responseContent.ifBlank { stripThinkTags(message.content) }
+                                    )
+                                    if (textToRead.isNotBlank()) {
+                                        triggeredSpeechHere = true
+                                        speechManager.toggleSpeak(speechKey, textToRead)
                                     }
                                 }
-                            }
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isSpeaking) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.VolumeUp,
-                            contentDescription = if (isSpeaking) "หยุดอ่าน" else "อ่านออกเสียง",
-                            modifier = Modifier.size(18.dp),
-                            tint = if (isSpeaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                        )
-                    }
-
-                    // 5. Share
-                    val shareLabel = stringResource(id = R.string.share)
-                    IconButton(
-                        onClick = {
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, stripThinkTags(message.content))
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, shareLabel))
-                        },
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = shareLabel,
-                            modifier = Modifier.size(17.dp),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-
-                    // Optional Branch option
-                    if (onBranch != null) {
-                        var menuOpen by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = stringResource(id = R.string.more_options),
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.secondary
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            if (isThisGenerating) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(id = R.string.branch_from_here)) },
-                                    leadingIcon = {
-                                        Icon(Icons.AutoMirrored.Outlined.CallSplit, contentDescription = null)
-                                    },
-                                    onClick = {
-                                        menuOpen = false
-                                        onBranch()
-                                    }
+                            } else {
+                                Icon(
+                                    imageVector = if (isThisPlaying) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.VolumeUp,
+                                    contentDescription = if (isThisPlaying) "หยุดอ่าน" else "อ่านออกเสียง",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (isThisPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                                 )
                             }
                         }
-                    }
+
+                        // 5. Share
+                        val shareLabel = stringResource(id = R.string.share)
+                        IconButton(
+                            onClick = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, stripThinkTags(message.content))
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, shareLabel))
+                            },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = shareLabel,
+                                modifier = Modifier.size(17.dp),
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+
+                        // Optional Branch option
+                        if (onBranch != null) {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MoreVert,
+                                        contentDescription = stringResource(id = R.string.more_options),
+                                        modifier = Modifier.size(17.dp),
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(id = R.string.branch_from_here)) },
+                                        leadingIcon = {
+                                            Icon(Icons.AutoMirrored.Outlined.CallSplit, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            onBranch()
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -416,8 +395,10 @@ fun ChatItemBubble(
                 if (onRegenerate != null) {
                     IconButton(
                         onClick = {
-                            ttsInstance?.stop()
-                            isSpeaking = false
+                            if (isThisActive) {
+                                triggeredSpeechHere = false
+                                speechManager.stop()
+                            }
                             onRegenerate()
                         },
                         modifier = Modifier.size(38.dp)
@@ -439,18 +420,11 @@ fun ChatItemBubble(
     }
 }
 
-/**
- * Represents either a normal prose block or a fenced code block inside an AI response.
- */
 private sealed interface MessageBlock {
     data class TextBlock(val text: String) : MessageBlock
     data class CodeBlock(val language: String, val code: String) : MessageBlock
 }
 
-/**
- * Parses Markdown content into alternating [MessageBlock.TextBlock] and [MessageBlock.CodeBlock].
- * Also supports unclosed code blocks while streaming responses.
- */
 private fun parseMarkdownBlocks(markdown: String): List<MessageBlock> {
     val result = mutableListOf<MessageBlock>()
     val lines = markdown.lines()
@@ -507,10 +481,6 @@ private fun parseMarkdownBlocks(markdown: String): List<MessageBlock> {
     return result
 }
 
-/**
- * Styled code block card with rounded border, language label header,
- * "คัดลอก" (Copy code only) button, and multi-language syntax highlighting.
- */
 @Composable
 private fun CodeBlockCard(
     language: String,
@@ -544,7 +514,6 @@ private fun CodeBlockCard(
         border = BorderStroke(1.dp, borderColor)
     ) {
         Column {
-            // Header bar: language name on left, "คัดลอก" button on right
             Surface(
                 color = headerBackground,
                 modifier = Modifier.fillMaxWidth()
@@ -590,7 +559,6 @@ private fun CodeBlockCard(
 
             HorizontalDivider(thickness = 0.5.dp, color = borderColor)
 
-            // Syntax-highlighted scrollable code body
             SelectionContainer {
                 Box(
                     modifier = Modifier
@@ -613,10 +581,6 @@ private fun CodeBlockCard(
     }
 }
 
-/**
- * Lightweight multi-language syntax highlighter for Python, Bash/Shell, Kotlin, Java,
- * JavaScript/TypeScript, C/C++, JSON, SQL, etc.
- */
 private fun highlightCodeSyntax(code: String, isDark: Boolean): AnnotatedString {
     val keywordColor = if (isDark) Color(0xFFC084FC) else Color(0xFF7C3AED)
     val stringColor = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A)
@@ -663,39 +627,6 @@ private fun highlightCodeSyntax(code: String, isDark: Boolean): AnnotatedString 
     }
 }
 
-private fun configureNaturalSpeech(tts: TextToSpeech, locale: Locale) {
-    val chosenLocale = if (locale.language == "th") Locale("th", "TH") else locale
-    val availability = tts.isLanguageAvailable(chosenLocale)
-    if (availability >= TextToSpeech.LANG_AVAILABLE) {
-        tts.language = chosenLocale
-    } else if (chosenLocale.language == "th") {
-        val fallbackTh = Locale.forLanguageTag("th")
-        if (tts.isLanguageAvailable(fallbackTh) >= TextToSpeech.LANG_AVAILABLE) {
-            tts.language = fallbackTh
-        }
-    }
-
-    val voices = runCatching { tts.voices }.getOrNull().orEmpty()
-    val matchingVoices = voices.filter { voice ->
-        voice.locale.language.equals(chosenLocale.language, ignoreCase = true) &&
-            !voice.isNetworkConnectionRequired
-    }.ifEmpty {
-        voices.filter { voice ->
-            voice.locale.language.equals(chosenLocale.language, ignoreCase = true)
-        }
-    }
-    val preferredVoice = matchingVoices.firstOrNull { voice ->
-        val name = voice.name.lowercase()
-        "th-th" in name || "neural" in name || "wavenet" in name || "high" in name || "default" in name
-    } ?: matchingVoices.firstOrNull()
-    if (preferredVoice != null) {
-        runCatching { tts.voice = preferredVoice }
-    }
-
-    tts.setPitch(if (chosenLocale.language == "th") 1.02f else 1.0f)
-    tts.setSpeechRate(if (chosenLocale.language == "th") 1.04f else 1.0f)
-}
-
 private fun stripEmojisAndSymbolsForSpeech(input: String): String {
     val sb = StringBuilder(input.length)
     var i = 0
@@ -726,43 +657,6 @@ private fun stripEmojisAndSymbolsForSpeech(input: String): String {
     return sb.toString()
 }
 
-private fun splitSpeechChunks(text: String, maxLength: Int = 220): List<String> {
-    if (text.length <= maxLength) return listOf(text)
-    val sentences = text.split(Regex("(?<=[.!?\\n])\\s+"))
-    val chunks = mutableListOf<String>()
-    val current = StringBuilder()
-
-    for (part in sentences) {
-        val cleanPart = part.trim()
-        if (cleanPart.isEmpty()) continue
-        if (current.isEmpty()) {
-            if (cleanPart.length <= maxLength) {
-                current.append(cleanPart)
-            } else {
-                var start = 0
-                while (start < cleanPart.length) {
-                    val end = minOf(start + maxLength, cleanPart.length)
-                    chunks.add(cleanPart.substring(start, end).trim())
-                    start = end
-                }
-            }
-        } else if (current.length + 1 + cleanPart.length <= maxLength) {
-            current.append(' ').append(cleanPart)
-        } else {
-            chunks.add(current.toString())
-            current.clear()
-            current.append(cleanPart)
-        }
-    }
-    if (current.isNotEmpty()) {
-        chunks.add(current.toString())
-    }
-    return chunks.ifEmpty { listOf(text) }
-}
-
-/**
- * Strips emojis, Markdown symbols, and code fences so Text-to-Speech reads naturally.
- */
 internal fun cleanTextForSpeech(raw: String): String {
     val withoutThink = stripThinkTags(raw)
         .replace(Regex("```[a-zA-Z0-9_-]*"), " ")
@@ -774,10 +668,6 @@ internal fun cleanTextForSpeech(raw: String): String {
         .trim()
 }
 
-/**
- * Reusable collapsible section with arrow icon, label, and expandable content.
- * Used for both thinking blocks and tool call results.
- */
 @Composable
 private fun CollapsibleSection(
     label: String,
@@ -842,7 +732,6 @@ private fun formatDuration(seconds: Int): String {
     }
 }
 
-/** Friendly display name for a tool (falls back to the raw name for unknowns). */
 @Composable
 private fun toolDisplayName(name: String): String = when (name) {
     "run_javascript" -> stringResource(R.string.tool_run_javascript_title)
@@ -851,7 +740,6 @@ private fun toolDisplayName(name: String): String = when (name) {
     else -> name
 }
 
-/** Pretty-print a JSON object/array for the tool input/output view; raw on failure. */
 private fun prettyJson(raw: String): String {
     val trimmed = raw.trim()
     return try {

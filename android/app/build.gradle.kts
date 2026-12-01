@@ -258,7 +258,7 @@ android {
     }
 }
 
-// ── Play Store screenshot organization ───────────────────────────────
+// ── Play Store screenshot organization ───────────────────────────────────
 // Paparazzi writes files like "pkg_StoreScreenshots_scene0_hero[French].png"
 // Play Store expects fastlane/metadata/android/{locale}/images/phoneScreenshots/{n}_{name}.png
 val paparazziLocaleToPlayStore = mapOf(
@@ -301,10 +301,6 @@ tasks.register("organizeScreenshotsForPlayStore") {
     val snapshotsDir = file("src/test/snapshots/images")
     val fastlaneDir = rootProject.file("fastlane/metadata/android")
     val phoneRegex = Regex("""_StoreScreenshots_(scene\d_\w+)\[(\w+)]\.png""")
-    // Tablet filename has the form `[<VariantName>_<LocaleName>]`,
-    // e.g. `[SevenInch_French]` — the test class composes both into
-    // the parameterized name. Capture each piece separately so we
-    // can route to `<locale>/images/<variant>Screenshots/`.
     val tabletRegex = Regex("""_TabletStoreScreenshots_(scene\d_\w+)\[(\w+)_(\w+)]\.png""")
 
     inputs.dir(snapshotsDir)
@@ -317,9 +313,6 @@ tasks.register("organizeScreenshotsForPlayStore") {
         }
         var copied = 0
         snapshotsDir.listFiles()?.forEach { src ->
-            // Tablet files are checked first so the phone regex (which is
-            // a substring match) doesn't accidentally pick them up if the
-            // class names ever drift.
             tabletRegex.find(src.name)?.let { match ->
                 val scene = sceneRenames[match.groupValues[1]] ?: return@let
                 val subdir = tabletVariantToSubdir[match.groupValues[2]] ?: return@let
@@ -345,19 +338,8 @@ tasks.matching { it.name == "recordPaparazziDebug" }.configureEach {
     finalizedBy("organizeScreenshotsForPlayStore")
 }
 
-// Paparazzi 2.0.0-alpha04 + current Gradle ships a transitive
-// reporting extension that references an `org/gradle/reporting/
-// HtmlWriterTools` class that no longer exists. The HTML report
-// step crashes after tests succeed, marking the build FAILED and
-// blocking the finalizedBy above from firing. We don't need the
-// HTML test report for Paparazzi snapshot tests anyway — the
-// snapshots themselves are the artifact. Disabling it lets a
-// single `recordPaparazziDebug` invocation finish cleanly and
-// auto-trigger the organize task.
 tasks.withType<Test>().configureEach {
     reports.html.required.set(false)
-    // CI runs unit tests with -PskipScreenshots: Paparazzi golden snapshots
-    // are not git-tracked, so verify mode would fail there.
     if (project.hasProperty("skipScreenshots")) {
         exclude("**/screenshots/**")
     }
@@ -415,6 +397,7 @@ dependencies {
     implementation(libs.commonmark.ext.gfm.strikethrough)
 
     implementation(libs.haze)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
