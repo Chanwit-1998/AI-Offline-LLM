@@ -11,38 +11,16 @@ class StoragePreferences(context: Context) {
 
     companion object {
         private const val KEY_URI = "model_storage_uri"
-        const val TTS_ENGINE_SYSTEM = "system"
-        const val TTS_ENGINE_F5 = "f5"
     }
 
     var modelStorageUri: Uri?
         get() = prefs.getString(KEY_URI, null)?.toUri()
         set(value) = prefs.edit { putString(KEY_URI, value?.toString()) }
 
-    /** Active TTS engine: "system" (Android Native TTS) or "f5" (F5-TTS ONNX Voice Cloning). */
-    var ttsEngineMode: String
-        get() = prefs.getString("tts_engine_mode", TTS_ENGINE_SYSTEM) ?: TTS_ENGINE_SYSTEM
-        set(value) = prefs.edit { putString("tts_engine_mode", value) }
-
-    /** Folder URI containing F5-TTS model files and reference voices (.wav + .txt). */
-    var f5FolderUri: Uri?
-        get() = prefs.getString("f5_folder_uri", null)?.toUri()
-        set(value) = prefs.edit { putString("f5_folder_uri", value?.toString()) }
-
-    /** Selected reference voice base name (e.g., "MyVoice_01"). */
-    var f5SelectedVoice: String?
-        get() = prefs.getString("f5_selected_voice", null)
-        set(value) = prefs.edit { putString("f5_selected_voice", value) }
-
     /** Speech rate for Android Native TTS (0.7f - 1.5f). */
     var systemTtsRate: Float
         get() = prefs.getFloat("system_tts_rate", 1.04f)
         set(value) = prefs.edit { putFloat("system_tts_rate", value) }
-
-    /** NFE denoising steps for F5-TTS ONNX (default 16). */
-    var f5NfeSteps: Int
-        get() = prefs.getInt("f5_nfe_steps", 16)
-        set(value) = prefs.edit { putInt("f5_nfe_steps", value) }
 
     /** Play a chime when generation finishes while the app is backgrounded. */
     var soundOnCompletion: Boolean

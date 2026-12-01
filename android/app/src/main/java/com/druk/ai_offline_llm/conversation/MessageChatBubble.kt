@@ -306,7 +306,7 @@ fun ChatItemBubble(
                             )
                         }
 
-                        // 4. Read Aloud (รองรับทั้ง Android TTS และ F5-TTS ONNX)
+                        // 4. Read Aloud (รองรับทั้ง Android TTS)
                         IconButton(
                             onClick = {
                                 if (isThisActive) {

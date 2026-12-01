@@ -1,19 +1,14 @@
 package com.druk.ai_offline_llm.tts
 
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.druk.ai_offline_llm.storage.StoragePreferences
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -21,7 +16,6 @@ data class SpeechPlaybackState(
     val activeKey: String? = null,
     val isGenerating: Boolean = false,
     val isPlaying: Boolean = false,
-    val progressText: String? = null,
     val errorMessage: String? = null
 )
 
@@ -40,10 +34,6 @@ class SpeechManager private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = StoragePreferences(appContext)
-    val f5Engine = F5TtsEngine(appContext)
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var activeJob: Job? = null
 
     private var nativeTts: TextToSpeech? = null
     private var nativeTtsReady: Boolean = false
@@ -55,15 +45,9 @@ class SpeechManager private constructor(context: Context) {
     private val _state = MutableStateFlow(SpeechPlaybackState())
     val state: StateFlow<SpeechPlaybackState> = _state.asStateFlow()
 
-    fun getEngineMode(): String = prefs.ttsEngineMode
-
-    fun switchEngineMode(mode: String) {
-        stop()
-        prefs.ttsEngineMode = mode
-        if (mode == StoragePreferences.TTS_ENGINE_SYSTEM) {
-            scope.launch {
-                f5Engine.unloadSessions()
-            }
+    init {
+        runCatching {
+            File(appContext.filesDir, "f5_tts_models").deleteRecursively()
         }
     }
 
@@ -81,88 +65,25 @@ class SpeechManager private constructor(context: Context) {
         stop()
         if (cleanText.isBlank()) return
 
-        if (prefs.ttsEngineMode == StoragePreferences.TTS_ENGINE_F5) {
-            _state.value = SpeechPlaybackState(
-                activeKey = key,
-                isGenerating = true,
-                isPlaying = false,
-                progressText = "กำลังเตรียมรัน F5-TTS ONNX...",
-                errorMessage = null
-            )
-            activeJob = scope.launch {
-                val result = f5Engine.speakText(
-                    text = cleanText,
-                    prefs = prefs,
-                    onStateChanged = { isGen, isPlay ->
-                        if (_state.value.activeKey == key) {
-                            _state.value = _state.value.copy(
-                                isGenerating = isGen,
-                                isPlaying = isPlay
-                            )
-                        }
-                    },
-                    onProgress = { msg ->
-                        if (_state.value.activeKey == key) {
-                            _state.value = _state.value.copy(progressText = msg)
-                        }
-                    }
-                )
-                result.onFailure { err ->
-                    if (_state.value.activeKey == key) {
-                        _state.value = SpeechPlaybackState(
-                            progressText = _state.value.progressText,
-                            errorMessage = err.message ?: "ไม่สามารถสร้างเสียงโคลน F5-TTS ได้"
-                        )
-                    }
-                }
-                if (result.isSuccess && _state.value.activeKey == key) {
-                    _state.value = SpeechPlaybackState(
-                        progressText = _state.value.progressText
-                    )
-                }
-            }
+        _state.value = SpeechPlaybackState(
+            activeKey = key,
+            isGenerating = false,
+            isPlaying = true,
+            errorMessage = null
+        )
+        ensureNativeTts()
+        if (nativeTtsReady && nativeTts != null) {
+            speakWithNativeInternal(key, cleanText)
         } else {
-            _state.value = SpeechPlaybackState(
-                activeKey = key,
-                isGenerating = false,
-                isPlaying = true,
-                progressText = "กำลังอ่านด้วยระบบเสียงของเครื่อง...",
-                errorMessage = null
-            )
-            ensureNativeTts()
-            if (nativeTtsReady && nativeTts != null) {
-                speakWithNativeInternal(key, cleanText)
-            } else {
-                pendingNativeTask = key to cleanText
-            }
+            pendingNativeTask = key to cleanText
         }
     }
 
     fun stop() {
-        activeJob?.cancel()
-        activeJob = null
         pendingNativeTask = null
         lastNativeUtteranceId = null
         runCatching { nativeTts?.stop() }
-        f5Engine.stopPlayback()
         _state.value = SpeechPlaybackState()
-    }
-
-    suspend fun importF5Folder(
-        folderUri: Uri,
-        onStatus: (String) -> Unit = {}
-    ): Result<List<ReferenceVoiceItem>> {
-        stop()
-        val prep = f5Engine.prepareModelsFromFolder(folderUri, onStatus)
-        if (prep.isFailure) {
-            return Result.failure(prep.exceptionOrNull() ?: IllegalStateException("นำเข้าโมเดลไม่สำเร็จ"))
-        }
-        prefs.f5FolderUri = folderUri
-        val voices = f5Engine.scanAvailableVoices(folderUri)
-        if (voices.isNotEmpty() && voices.none { it.baseName == prefs.f5SelectedVoice }) {
-            prefs.f5SelectedVoice = voices.first().baseName
-        }
-        return Result.success(voices)
     }
 
     private fun ensureNativeTts() {

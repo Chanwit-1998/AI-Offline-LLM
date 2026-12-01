@@ -397,7 +397,6 @@ dependencies {
     implementation(libs.commonmark.ext.gfm.strikethrough)
 
     implementation(libs.haze)
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
