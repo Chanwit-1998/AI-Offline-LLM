@@ -322,7 +322,6 @@ object OnlineDocumentReader {
             )
         }
     }
-
     private fun readDocx(
         context: Context,
         uri: Uri,
@@ -729,7 +728,6 @@ object OnlineWebSearchTool {
         }
     }
 }
-
 // ===========================================================================
 // 4. Prompt Caching System (Local Response Cache + Server Prefix Caching)
 // ===========================================================================
@@ -1044,7 +1042,6 @@ object OnlineChatClient {
                 val content = msg.content.trim()
                 val imgFile = msg.imagePath?.takeIf { it in recentImagePaths }?.let { File(it) }
                 if (content.isEmpty() && (imgFile == null || !imgFile.exists())) continue
-                if (content.startsWith("[[IMG_GEN]]")) continue
                 val role = if (msg.author.equals("User", ignoreCase = true)) "user" else "assistant"
 
                 val histDataUrl = if (role == "user") OnlineImageEncoder.encodeImageFileToDataUrl(imgFile) else null
@@ -1086,7 +1083,6 @@ object OnlineChatClient {
             }
             return arr
         }
-
         var useEphemeralBlock = enablePromptCaching && isClaudeModel
         var useTools = enableWebSearch
         var messagesArray = buildBaseMessages(useEphemeralBlock)

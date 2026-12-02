@@ -54,25 +54,6 @@ object ModelInfoProvider {
      */
     private val rawModels: List<ModelInfo> = listOf(
         ModelInfo(
-            name = "SDXS 512 TinySD Distilled",
-            filename = "sdxs-512-tinySDdistilled_Q8_0.gguf",
-            remoteUri = null,
-            releaseDate = LocalDate.parse("2026-11-14"),
-            description = "Stable Diffusion \u00B7 1-step image generator \u00B7 651Mb",
-            logoRes = R.drawable.logo_huggingface,
-            supportedLanguages = ENGLISH_ONLY
-        ),
-        ModelInfo(
-            name = "Realistic Vision V6.0 B1",
-            filename = "realisticVisionV60B1-Q8_0.gguf",
-            remoteUri = null,
-            releaseDate = LocalDate.parse("2026-11-28"),
-            description = "Stable Diffusion \u00B7 Photorealistic portrait \u00B7 1.64Gb",
-            logoRes = R.drawable.logo_huggingface,
-            supportedLanguages = ENGLISH_ONLY
-        ),
-
-        ModelInfo(
             name = "Qwen 3 0.6B",
             filename = "Qwen3-0.6B-Q4_K_M.gguf",
             remoteUri = Uri.parse("https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf"),
@@ -488,7 +469,7 @@ object ModelInfoProvider {
         ),
         ModelInfo(
             name = "Gemma 4 12B (Q4_K_M)",
-            filename = "gemma-4-12B-it-Q4_K_M.gguf",
+            filename = "gemma-4-12b-it-Q4_K_M.gguf",
             remoteUri = Uri.parse("https://huggingface.co/ggml-org/gemma-4-12B-it-GGUF/resolve/main/gemma-4-12B-it-Q4_K_M.gguf"),
             releaseDate = LocalDate.parse("2026-06-03"),
             description = "Google \u00B7 Advanced chat model \u00B7 7.38Gb",
@@ -701,7 +682,8 @@ object ModelInfoProvider {
         description = "Google \u00B7 Document embedding model \u00B7 278Mb",
         logoRes = R.drawable.logo_google,
     )
-/**
+
+    /**
      * Get all known model filenames (including mmproj files for vision models,
      * the embedding model, so the storage scan never
      * surfaces those files as "custom models")
@@ -723,14 +705,6 @@ object ModelInfoProvider {
      * Get display name for a filename
      */
     fun getDisplayName(filename: String): String = getByFilename(filename)?.name ?: filename.removeSuffix(".gguf")
-
-    /**
-     * Helper to identify image-generation checkpoints consistently across UI and runtime.
-     */
-    fun isImageGeneratorModel(model: ModelInfo): Boolean {
-        val key = "${model.filename} ${model.description}".lowercase()
-        return "sdxs" in key || "realisticvision" in key || "stable diffusion" in key
-    }
 
     private fun formatFileSize(bytes: Long): String {
         val gb = bytes / 1_000_000_000.0

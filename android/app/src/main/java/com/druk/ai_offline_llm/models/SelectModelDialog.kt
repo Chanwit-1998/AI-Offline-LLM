@@ -76,9 +76,8 @@ fun SelectModelDialog(
 
     val filteredModels = remember(downloadedModels, selectedFilter) {
         when (selectedFilter) {
-            1 -> downloadedModels.filter { !it.model.isVision && !it.model.isImageGenerator }
+            1 -> downloadedModels.filter { !it.model.isVision }
             2 -> downloadedModels.filter { it.model.isVision }
-            3 -> downloadedModels.filter { it.model.isImageGenerator }
             else -> downloadedModels
         }
     }
@@ -186,7 +185,7 @@ fun SelectModelDialog(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("ทั้งหมด", "แชท (LLM)", "Vision", "สร้างภาพ").forEachIndexed { idx, title ->
+                    listOf("ทั้งหมด", "แชท (LLM)", "Vision").forEachIndexed { idx, title ->
                         val active = selectedFilter == idx
                         Surface(
                             onClick = { selectedFilter = idx },
@@ -638,13 +637,7 @@ private fun ModelBottomSheetCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(top = 8.dp)
                     ) {
-                        if (model.isImageGenerator) {
-                            SmallBadge(
-                                text = "สร้างภาพ",
-                                color = MaterialTheme.colorScheme.error,
-                                icon = { Icon(Icons.Outlined.Image, null, Modifier.size(12.dp)) }
-                            )
-                        } else if (vision || model.isVision) {
+                        if (vision || model.isVision) {
                             SmallBadge(
                                 text = "Vision",
                                 color = Color(0xFF0288D1),

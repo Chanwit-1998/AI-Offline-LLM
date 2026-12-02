@@ -132,19 +132,9 @@ fun ChatItemBubble(
     val isGenerating = !showActions
 
     val split = remember(message.content) { splitThinking(message.content) }
-    val isImageGenerating = message.content.startsWith("[[IMG_GEN]]")
-    val isImageResult = message.imageUri != null
 
     Column {
-        if (isImageGenerating) {
-            ImageGeneratingCard(rawMarker = message.content)
-        } else if (isImageResult) {
-            GeneratedImageCard(
-                imageUri = message.imageUri!!,
-                caption = message.content,
-                onImageClick = onImageClick
-            )
-        } else if (isWaitingForResponse) {
+        if (isWaitingForResponse) {
             ThinkingIndicator()
         } else {
             if (hasToolCalls) {
@@ -286,104 +276,102 @@ fun ChatItemBubble(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!isImageResult) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 1. Copy full message
+                    IconButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(stripThinkTags(message.content)))
+                        },
+                        modifier = Modifier.size(38.dp)
                     ) {
-                        // 1. Copy full message
-                        IconButton(
-                            onClick = {
-                                clipboardManager.setText(AnnotatedString(stripThinkTags(message.content)))
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = stringResource(id = R.string.copy),
+                            modifier = Modifier.size(17.dp),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
+                    // 4. Read Aloud (รองรับทั้ง Android TTS)
+                    IconButton(
+                        onClick = {
+                            if (isThisActive) {
+                                triggeredSpeechHere = false
+                                speechManager.stop()
+                            } else {
+                                val textToRead = cleanTextForSpeech(
+                                    split.responseContent.ifBlank { stripThinkTags(message.content) }
+                                )
+                                if (textToRead.isNotBlank()) {
+                                    triggeredSpeechHere = true
+                                    speechManager.toggleSpeak(speechKey, textToRead)
+                                }
+                            }
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        if (isThisGenerating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
                             Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = stringResource(id = R.string.copy),
-                                modifier = Modifier.size(17.dp),
-                                tint = MaterialTheme.colorScheme.secondary
+                                imageVector = if (isThisPlaying) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.VolumeUp,
+                                contentDescription = if (isThisPlaying) "หยุดอ่าน" else "อ่านออกเสียง",
+                                modifier = Modifier.size(18.dp),
+                                tint = if (isThisPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                             )
                         }
+                    }
 
-                        // 4. Read Aloud (รองรับทั้ง Android TTS)
-                        IconButton(
-                            onClick = {
-                                if (isThisActive) {
-                                    triggeredSpeechHere = false
-                                    speechManager.stop()
-                                } else {
-                                    val textToRead = cleanTextForSpeech(
-                                        split.responseContent.ifBlank { stripThinkTags(message.content) }
-                                    )
-                                    if (textToRead.isNotBlank()) {
-                                        triggeredSpeechHere = true
-                                        speechManager.toggleSpeak(speechKey, textToRead)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            if (isThisGenerating) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
+                    // 5. Share
+                    val shareLabel = stringResource(id = R.string.share)
+                    IconButton(
+                        onClick = {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, stripThinkTags(message.content))
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, shareLabel))
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = shareLabel,
+                            modifier = Modifier.size(17.dp),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
+                    // Optional Branch option
+                    if (onBranch != null) {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)) {
                                 Icon(
-                                    imageVector = if (isThisPlaying) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.VolumeUp,
-                                    contentDescription = if (isThisPlaying) "หยุดอ่าน" else "อ่านออกเสียง",
-                                    modifier = Modifier.size(18.dp),
-                                    tint = if (isThisPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = stringResource(id = R.string.more_options),
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.secondary
                                 )
                             }
-                        }
-
-                        // 5. Share
-                        val shareLabel = stringResource(id = R.string.share)
-                        IconButton(
-                            onClick = {
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, stripThinkTags(message.content))
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, shareLabel))
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = shareLabel,
-                                modifier = Modifier.size(17.dp),
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-
-                        // Optional Branch option
-                        if (onBranch != null) {
-                            var menuOpen by remember { mutableStateOf(false) }
-                            Box {
-                                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(38.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.MoreVert,
-                                        contentDescription = stringResource(id = R.string.more_options),
-                                        modifier = Modifier.size(17.dp),
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(id = R.string.branch_from_here)) },
-                                        leadingIcon = {
-                                            Icon(Icons.AutoMirrored.Outlined.CallSplit, contentDescription = null)
-                                        },
-                                        onClick = {
-                                            menuOpen = false
-                                            onBranch()
-                                        }
-                                    )
-                                }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(id = R.string.branch_from_here)) },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Outlined.CallSplit, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onBranch()
+                                    }
+                                )
                             }
                         }
                     }
@@ -480,7 +468,6 @@ private fun parseMarkdownBlocks(markdown: String): List<MessageBlock> {
 
     return result
 }
-
 @Composable
 private fun CodeBlockCard(
     language: String,

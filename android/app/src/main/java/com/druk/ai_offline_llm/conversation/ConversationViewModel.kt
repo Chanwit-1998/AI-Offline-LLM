@@ -41,7 +41,6 @@ import com.druk.llamacpp.InferenceLimits
 import com.druk.llamacpp.InferenceState
 import com.druk.llamacpp.LlamaCpp
 import com.druk.llamacpp.tools.ToolRegistry
-import com.druk.sdcpp.StableDiffusionEngine
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,8 +65,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     private val _isModelReady = MutableLiveData(false)
     private val _modelLoadingProgress = MutableLiveData(0f)
     private val _loadedModel = MutableLiveData<ModelInfo?>(null)
-    @Volatile
-    private var activeImageModel: ModelInfo? = null
     private val _onlineModeEnabled = MutableLiveData(OnlineApiPrefsStore.isOnlineModeEnabled(app))
     val onlineModeEnabled: LiveData<Boolean> = _onlineModeEnabled
     private val _activeOnlineProvider = MutableLiveData(OnlineApiPrefsStore.getActiveProvider(app))
@@ -98,9 +95,9 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     private val _visionModuleHint = MutableLiveData<ModelInfo?>(null)
     private val _supportsVision = MutableLiveData(false)
     private val _supportsToolCalling = MutableLiveData(false)
-    private val _toolEnabledStates = MutableLiveData<Map<String, Boolean>>(emptyMap())
+    private val _toolEnabledStates = MutableLiveData>(emptyMap())
     val toolRegistry = ToolRegistry.createDefault(app)
-    val toolEnabledStates: LiveData<Map<String, Boolean>> = _toolEnabledStates
+    val toolEnabledStates: LiveData> = _toolEnabledStates
     private val _systemPrompt = MutableLiveData("")
     private val _systemPromptId = MutableLiveData<String?>(null)
 
@@ -245,7 +242,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             _userError.postValue(message)
         }
     }
-
     private val runtime = ModelRuntime(
         app,
         llamaCpp,
@@ -322,18 +318,7 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             sessionId: String,
             totalTokens: Int,
         ) {
-            // If a newer generation has taken over this slot
-            // (crash + reload + new prompt while we were
-            // draining the dead worker), our cleanup must NOT
-            // touch any UI/persistence — uiState.messages
-            // now belongs to the new turn, finalizing it
-            // would clobber the in-flight new generation.
-            // The new job's own finally will handle its
-            // state. We just exit quietly.
             val supersededByNewer = runtime.generatingJob !== ourJob
-            // Belt-and-suspenders: also confirm the last
-            // message in uiState is still our placeholder
-            // by stable Message.id identity.
             val last = uiState.messages.lastOrNull()
             val stillOurMessage = last != null &&
                 last.author == "Assistant" &&
@@ -346,13 +331,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 uiState.finalizeLastMessage()
             }
             _isGenerating.postValue(false)
-            // Generation (or cancellation) is done — freeze the
-            // silent notification on "Response ready" with the
-            // final token count, and attach Copy/Share actions
-            // bound to the finalized response (think-tags
-            // stripped, matching the in-chat share/copy). Skipped
-            // on the superseded path above, so a newer in-flight
-            // turn's "Generating…" line is preserved.
             val readyBody = (uiState.messages.lastOrNull()
                 ?.takeIf { it.author == "Assistant" }
                 ?.content
@@ -364,11 +342,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 actionBody = readyBody,
             )
 
-            // If the user isn't looking at the app, play a short
-            // chime so they know the answer is ready. Gated on the
-            // in-app setting, a non-blank response (so a cancelled/
-            // empty turn stays quiet), and background state; the
-            // helper itself also respects silent/vibrate/DND.
             if (storagePreferences.soundOnCompletion &&
                 readyBody != null &&
                 (app as? App)?.isAppInForeground == false
@@ -376,9 +349,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 com.druk.ai_offline_llm.inference.ResponseSound.playIfAudible(app)
             }
 
-            // Persist whatever the assistant produced — including
-            // a partially-streamed response on cancel — so
-            // reload-from-DB matches what the user saw on screen.
             val assistantMessage = uiState.messages.lastOrNull()
             if (assistantMessage != null && assistantMessage.author == "Assistant") {
                 val lastUser = uiState.messages.lastOrNull { it.author.equals("User", true) }?.content
@@ -427,7 +397,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     val pendingRamWarning: LiveData<RamWarning?> = _pendingRamWarning
     val modelLoadError: LiveData<String?> = _modelLoadError
 
-    /** Called by the UI after surfacing the error (e.g. as a Toast). */
     @MainThread
     fun consumeUserError() {
         _userError.value = null
@@ -464,11 +433,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     val currentSessionId: LiveData<String?> = _currentSessionId
     val sessions: LiveData<List<ChatSessionEntity>> = sessionStore.allSessions()
 
-    /**
-     * Per-model MRU list. When the loaded model changes, switchMap swaps in
-     * the corresponding query so the picker reflects "prompts I've used on
-     * *this* model" with the most-recently-used one first.
-     */
     val recentSystemPrompts: LiveData<List<SystemPromptEntity>> =
         _loadedModel.switchMap { model ->
             sessionStore.recentSystemPromptsForModel(model?.filename)
@@ -477,7 +441,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     // ── Document (RAG) attachments ───────────────────────────────────────
     private val ragRepository: RagRepository? = (app as? App)?.ragRepository
 
-    /** Documents attached to the current chat, for the chips row. */
     val sessionDocuments: LiveData<List<RagDocumentEntity>> =
         _currentSessionId.switchMap { id ->
             val rag = ragRepository
@@ -485,7 +448,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             else rag.observeDocuments(id)
         }
 
-    /** A picked document waiting on user action or a model download. */
     data class PendingDocument(
         val uri: Uri,
         val displayName: String,
@@ -493,11 +455,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         val sizeBytes: Long,
     )
 
-    /**
-     * Set when the user attached a document but the embedding model isn't
-     * downloaded yet. The UI shows a download dialog; confirm keeps the
-     * document pending and indexing starts when the download lands.
-     */
     private val _embeddingModelPrompt = MutableLiveData<PendingDocument?>(null)
     val embeddingModelPrompt: LiveData<PendingDocument?> = _embeddingModelPrompt
 
@@ -539,10 +496,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             _supportsVision.value = true
         }
 
-        // Surface :llama process death to the UI. When the inference engine
-        // crashes, the app process keeps running — we just need to tear
-        // down stale handles, mark the in-flight assistant message as
-        // interrupted, and let the user reload the model.
         val client = (app as? App)?.inferenceClient
         if (client != null) {
             viewModelScope.launch {
@@ -552,8 +505,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
 
-        // Failed document indexing leaves no chip behind (the row is
-        // deleted) — the reason arrives here once and surfaces as a toast.
         ragRepository?.let { rag ->
             viewModelScope.launch {
                 rag.indexingFailures.collect { failure ->
@@ -573,25 +524,12 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     }
 
     private fun onInferenceCrashed() {
-        // Disable Send IMMEDIATELY (synchronously) so a tap that lands
-        // between the crash and the recovery flow can't enqueue a new
-        // generation through the stale UI state. setValue is safe here —
-        // we're already on the main dispatcher (state.collect runs
-        // inside viewModelScope.launch which uses Dispatchers.Main).
         _isModelReady.value = false
         _isGenerating.value = false
 
-        // Snapshot the handles that were live at the time of the crash —
-        // cleanup below must not touch a NEW model the user may load
-        // during the drain wait (see ModelRuntime.crashSnapshot).
         val snapshot = runtime.crashSnapshot()
 
         viewModelScope.launch {
-            // If the user already reloaded a model during the wait, the
-            // current handles are NOT the stale ones — they belong to a
-            // working session on a fresh :llama process. Bail without
-            // touching anything; the new load already set
-            // _isModelReady=true and a sensible status.
             if (!runtime.recoverFromCrash(snapshot)) {
                 return@launch
             }
@@ -600,10 +538,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 com.druk.ai_offline_llm.R.string.inference_engine_crashed,
             )
             Snapshot.withMutableSnapshot {
-                // If the assistant was mid-response when the engine died,
-                // append a clear marker so the user understands the
-                // message stopped because of a crash, not because the
-                // model finished.
                 val last = uiState.messages.lastOrNull()
                 if (last != null && last.author == "Assistant" && last.responseStartTimeMs > 0) {
                     val suffix = "\n\n_${app.getString(com.druk.ai_offline_llm.R.string.inference_engine_crashed)}_"
@@ -620,8 +554,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         stopObservingEmbeddingDownload()
-        activeImageModel = null
-        runCatching { StableDiffusionEngine.unload() }
         runtime.shutdown()
         super.onCleared()
     }
@@ -652,20 +584,12 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     fun loadModel(modelInfo: ModelInfo, forceLoad: Boolean = false) {
         if (llamaCpp == null) return
 
-        // Clear any prior vision-module offer; the mmproj block below re-posts
-        // it if this model loads vision-capable but without its image module.
         _visionModuleHint.value = null
 
         viewModelScope.launch {
-            // RAM-fit check. Run BEFORE we tear down the currently-loaded
-            // model so the user can cancel the warning and keep their
-            // existing session intact.
             val repackEnabled = storagePreferences.repackEnabled
             val modelFiles = withContext(Dispatchers.IO) { storageRepository.getModelFiles() }
             val fileSizeBytes = modelFiles.find { it.name == modelInfo.filename }?.sizeBytes ?: 0L
-            // Pair the model with a multimodal projector present on disk (its
-            // declared one, or a convention-matched sibling for custom/sideloaded
-            // models). Authoritative for every load path, incl. loadModelByFilename.
             val model = ModelInfoProvider.resolveMmproj(
                 modelInfo,
                 modelFiles.map { it.name }.toSet(),
@@ -686,203 +610,15 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             _models.postValue(emptyList())
             _isModelReady.postValue(false)
 
-            if (model.isImageGenerator) {
-                // Automatically unload any active LLM before activating the image model
-                runtime.unloadCurrentModel()
-                activeImageModel = model
-                _loadedModel.postValue(model)
-                _thinkingEnabled.postValue(false)
-                _supportsThinking.postValue(false)
-                _thinkingToggleable.postValue(false)
-                _supportsVision.postValue(false)
-                _supportsToolCalling.postValue(false)
-                _toolEnabledStates.postValue(emptyMap())
-                _sessionModelHint.postValue(null)
-                _loadedModelStatus.postValue("Ready")
-                _isModelReady.postValue(true)
-                return@launch
-            }
-
-            // Switching to a chat LLM: clear and unload any active image model immediately
-            if (activeImageModel != null) {
-                activeImageModel = null
-                withContext(Dispatchers.IO) {
-                    runCatching { StableDiffusionEngine.unload() }
-                }
-            }
-
-            // Engine-side load: crash acknowledge, previous-model teardown,
-            // native load + first session + history replay. Lifecycle events
-            // come back through [runtimeListener].
             runtime.loadModel(model, disableRepack = !repackEnabled) { uiState.messages.toList() }
         }
     }
 
     private suspend fun cancelAndJoinActiveGeneration() {
         OnlineChatClient.cancelActiveRequest()
-        if (activeImageModel != null) {
-            runCatching { StableDiffusionEngine.cancel() }
-        }
         runtime.cancelAndJoinGeneration()
     }
 
-    private suspend fun runImageGenerationTurn(
-        prompt: String,
-        imageModel: ModelInfo,
-        messageId: Long,
-        sessionId: String,
-    ) {
-        val startMs = System.currentTimeMillis()
-        try {
-            val imgSettings = ImageGenPrefsStore.load(app, imageModel.filename)
-            val translation = ImagePromptTranslator.translateAndEnhance(prompt, imgSettings.styleId)
-            val cleanPrompt = translation.finalPrompt
-            val basePreset = StableDiffusionEngine.presetForModel(imageModel.filename)
-            val preset = StableDiffusionEngine.GenPreset(
-                width = imgSettings.resolution,
-                height = imgSettings.resolution,
-                steps = if (imgSettings.steps > 0) imgSettings.steps else basePreset.steps,
-                cfgScale = if (imgSettings.cfgScale >= 0f) imgSettings.cfgScale else basePreset.cfgScale,
-            )
-
-            val localModelFile = withContext(Dispatchers.IO) {
-                val cacheDir = File(app.filesDir, "sd_models").apply { mkdirs() }
-                cacheDir.listFiles()?.forEach { existing ->
-                    if (existing.name != imageModel.filename && existing.name != "${imageModel.filename}.tmp") {
-                        existing.delete()
-                    }
-                }
-                val targetFile = File(cacheDir, imageModel.filename)
-                val expectedSize = storageRepository.getModelFiles()
-                    .find { it.name == imageModel.filename }?.sizeBytes ?: -1L
-                val isCached = targetFile.exists() &&
-                    targetFile.length() > 0L &&
-                    (expectedSize <= 0L || targetFile.length() == expectedSize)
-
-                if (!isCached) {
-                    Snapshot.withMutableSnapshot {
-                        uiState.updateMessageContent(
-                            messageId,
-                            "Preparing ${imageModel.filename}...",
-                        )
-                    }
-                    val tmpFile = File(cacheDir, "${imageModel.filename}.tmp")
-                    tmpFile.delete()
-                    if (!storageRepository.copyModelToFile(imageModel.filename, tmpFile)) {
-                        tmpFile.delete()
-                        return@withContext null
-                    }
-                    targetFile.delete()
-                    if (!tmpFile.renameTo(targetFile)) {
-                        return@withContext tmpFile
-                    }
-                }
-                targetFile
-            }
-
-            coroutineContext.ensureActive()
-
-            if (localModelFile == null || !localModelFile.exists()) {
-                Snapshot.withMutableSnapshot {
-                    uiState.updateMessageContent(
-                        messageId,
-                        "Failed to copy ${imageModel.filename} from storage.",
-                    )
-                }
-                return
-            }
-
-            Snapshot.withMutableSnapshot {
-                uiState.updateMessageContent(
-                    messageId,
-                    "[[IMG_GEN]]|$startMs|$cleanPrompt",
-                )
-            }
-
-            val outputFile = imageStore.createGeneratedImageFile()
-            val errorMsg = withContext(Dispatchers.IO) {
-                StableDiffusionEngine.generatePng(
-                    modelFile = localModelFile,
-                    modelKey = imageModel.filename,
-                    prompt = cleanPrompt,
-                    outputFile = outputFile,
-                    negativePrompt = imgSettings.negativePrompt,
-                    preset = preset,
-                    seed = imgSettings.seed,
-                )
-            }
-
-            val elapsedSec = (System.currentTimeMillis() - startMs) / 1000f
-            val cancelled = errorMsg?.contains("cancel", ignoreCase = true) == true
-            if (cancelled) {
-                outputFile.delete()
-                Snapshot.withMutableSnapshot {
-                    val current = uiState.messages.find { it.id == messageId }
-                    if (current != null && current.imageUri == null) {
-                        uiState.updateMessageContent(messageId, "ยกเลิกการสร้างรูปภาพแล้ว")
-                    }
-                }
-            } else if (errorMsg == null && outputFile.exists() && outputFile.length() > 0L) {
-                val contentUri = imageStore.imageContentUri(outputFile)
-                val caption = "สร้างเสร็จใน ${String.format(Locale.US, "%.1f", elapsedSec)} วินาที " +
-                    "(${preset.width}×${preset.height})\nPrompt: $cleanPrompt"
-                Snapshot.withMutableSnapshot {
-                    uiState.updateMessageImage(
-                        messageId = messageId,
-                        content = caption,
-                        imageUri = contentUri,
-                        imagePath = outputFile.absolutePath,
-                        responseDurationSeconds = elapsedSec,
-                    )
-                }
-            } else {
-                outputFile.delete()
-                val detail = if (!errorMsg.isNullOrBlank()) ": $errorMsg" else "."
-                Snapshot.withMutableSnapshot {
-                    uiState.updateMessageContent(
-                        messageId,
-                        "Failed to generate image with ${imageModel.filename}$detail",
-                    )
-                }
-            }
-
-            val assistantMsg = uiState.messages.find { it.id == messageId }
-            if (assistantMsg != null) {
-                runCatching {
-                    sessionStore.persistMessage(sessionId, assistantMsg, assistantMsg.imagePath)
-                    sessionStore.touchSessionTimestamp(sessionId)
-                }
-            }
-        } catch (ce: CancellationException) {
-            Snapshot.withMutableSnapshot {
-                val current = uiState.messages.find { it.id == messageId }
-                if (current != null && current.imageUri == null) {
-                    if (uiState.messages.lastOrNull()?.id == messageId) {
-                        uiState.removeLastMessage()
-                    } else {
-                        uiState.updateMessageContent(messageId, "ยกเลิกการสร้างรูปภาพแล้ว")
-                    }
-                }
-            }
-            throw ce
-        } catch (t: Throwable) {
-            Snapshot.withMutableSnapshot {
-                uiState.updateMessageContent(
-                    messageId,
-                    "Image generation error: ${t.message ?: t::class.java.simpleName}",
-                )
-            }
-        } finally {
-            _isGenerating.postValue(false)
-        }
-    }
-
-    /**
-     * Pre-flight check for every session-recreation path (see
-     * [HistoryReplay.validateReplaySize]). Maps failures to a localized
-     * one-shot [_userError] and returns false; the caller MUST then abort
-     * without mutating session state.
-     */
     private fun validateReplaySize(systemPrompt: String, messages: List<Message>): Boolean {
         return when (val result = HistoryReplay.validateReplaySize(systemPrompt, messages)) {
             HistoryReplay.ValidationResult.Ok -> true
@@ -915,13 +651,7 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         val oldParams = _generationParams.value ?: GenerationParams()
         val systemPrompt = _systemPrompt.value.orEmpty()
 
-        // Pre-validate BEFORE mutating any state. Without this, an
-        // oversized prompt or saved message would set _generationParams
-        // (UI shows the new params) and persist the update to Room,
-        // then fail to recreate the session — leaving the UI showing
-        // the new params but the engine running on the old session.
         val messagesToReplay = if (oldParams.contextSize != params.contextSize) {
-            // Context-size change resets the conversation, no replay.
             emptyList()
         } else {
             uiState.messages.toList()
@@ -930,13 +660,11 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
 
         _generationParams.value = params
 
-        // Save as per-model defaults
         val modelFilename = _loadedModel.value?.filename
         if (modelFilename != null) {
             storagePreferences.setModelGenerationParams(modelFilename, params.toMap())
         }
 
-        // Persist to Room if we have an active session
         val sessionId = _currentSessionId.value
         if (sessionId != null) {
             viewModelScope.launch {
@@ -944,7 +672,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
 
-        // If context size changed, must recreate session (resets conversation)
         if (oldParams.contextSize != params.contextSize) {
             if (runtime.model == null) return
             viewModelScope.launch {
@@ -957,7 +684,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 runtime.resetSessionForContextChange(params, systemPrompt)
             }
         } else {
-            // Other params: recreate session but replay history.
             if (runtime.model == null) return
             viewModelScope.launch {
                 cancelAndJoinActiveGeneration()
@@ -969,21 +695,13 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
     @MainThread
     fun addMessage(message: Message, imageUri: Uri? = null) {
         if (_isGenerating.value == true) return
-        // Persist the image so it survives the picker URI lifetime and is kept
-        // with the saved conversation (path stored on the message row below).
         val persistedImageFile = imageUri?.let { imageStore.persistImageFile(it) }
         startTurn(message, persistedImageFile)
     }
 
-    /**
-     * Send [message] as a new user turn. [persistedImageFile] is its image
-     * attachment, already under filesDir/chat_images (a re-send reuses the
-     * original's copy).
-     */
     @MainThread
     private fun startTurn(message: Message, persistedImageFile: File?) {
         val userMessage = if (persistedImageFile != null) {
@@ -997,12 +715,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
 
         val enableThinking = _thinkingEnabled.value == true && _onlineModeEnabled.value != true
 
-        // Pre-validate the message size BEFORE we mutate any UI state.
-        // If we appended the user/assistant placeholder first, an
-        // oversized message would throw later — leaving the chat stuck
-        // with `_isGenerating=true` and a half-empty assistant bubble.
-        // A clean abort here matches what the user expects: nothing
-        // visibly happened, but the input shows an error.
         val sizeBytes = message.content.length * 2
         if (sizeBytes > InferenceLimits.MAX_PAYLOAD_BYTES) {
             _userError.postValue(
@@ -1029,29 +741,12 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
 
         _isGenerating.postValue(true)
-        // Marker on the assistant placeholder we just added — used by the
-        // cleanup path below to confirm the still-active message in
-        // uiState is OURS and not a placeholder for some later turn the
-        // user added after a crash + reload. Message.id is auto-incremented
-        // and never changes through .copy() updates — the right identity field.
         val ourMessageId = uiState.messages.lastOrNull()?.id ?: -1L
         runtime.generatingJob = viewModelScope.launch {
             val ourJob = coroutineContext[Job]
 
-            // Persist user message (with the attached image path, if any)
             val sessionId = ensureSession(message)
             sessionStore.persistMessage(sessionId, userMessage, persistedImageFile?.absolutePath)
-
-            val imageModel = activeImageModel
-            if (imageModel != null) {
-                runImageGenerationTurn(
-                    prompt = message.content,
-                    imageModel = imageModel,
-                    messageId = ourMessageId,
-                    sessionId = sessionId,
-                )
-                return@launch
-            }
 
             if (_onlineModeEnabled.value == true) {
                 val bypass = bypassNextOnlineCache
@@ -1088,12 +783,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Regenerate the assistant reply [assistantMessageId]: everything from
-     * the user message that prompted it is dropped and that message re-sent.
-     * The engine rewinds its KV cache to before that turn instead of
-     * re-evaluating the conversation.
-     */
     @MainThread
     fun regenerate(assistantMessageId: Long) {
         val messages = uiState.messages.toList()
@@ -1101,13 +790,11 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         ChatRewind.regenerate(messages, index)?.let { rewindAndResend(it) }
     }
 
-    /** Replace user message [userMessageId] with [newText] and re-send it. */
     @MainThread
     fun editMessage(userMessageId: Long, newText: String) {
         val messages = uiState.messages.toList()
         val index = messages.indexOfFirst { it.id == userMessageId }
         if (messages.getOrNull(index)?.content == newText.trim()) {
-            // Unchanged text is a regenerate of that turn's reply.
             val reply = messages.getOrNull(index + 1)
             if (reply?.author == "Assistant") return regenerate(reply.id)
         }
@@ -1130,11 +817,9 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             return
         }
         val systemPrompt = _systemPrompt.value.orEmpty()
-        // The fallback replays the kept messages; vet them before touching state.
         if (!validateReplaySize(systemPrompt, plan.kept)) return
         val params = _generationParams.value ?: GenerationParams()
         val sessionId = _currentSessionId.value
-        // Lock the chat's actions until the new turn takes over.
         _isGenerating.value = true
         viewModelScope.launch {
             if (_onlineModeEnabled.value != true) {
@@ -1161,12 +846,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Continue the conversation up to assistant reply [assistantMessageId] in
-     * a new chat, leaving this one as it is. The live engine session is
-     * rewound to that point and carries on in the branch, so nothing is
-     * re-evaluated; the original chat replays when reopened, as any other.
-     */
     @MainThread
     fun branchFrom(assistantMessageId: Long) {
         if (_isGenerating.value == true) return
@@ -1202,12 +881,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     private suspend fun ensureSession(firstUserMessage: Message): String =
         ensureSessionId(firstUserMessage.content.take(50))
 
-    /**
-     * Return the current session id, creating (and persisting) the session
-     * row first if this chat is brand-new. Mutex-guarded because both the
-     * send path and the document-attach path can race here, and each
-     * would otherwise create its own session.
-     */
     private suspend fun ensureSessionId(title: String): String = sessionCreateMutex.withLock {
         val existing = _currentSessionId.value
         if (existing != null) return existing
@@ -1218,19 +891,10 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             _generationParams.value ?: GenerationParams(),
             _systemPrompt.value.orEmpty(),
         )
-        // Synchronous main-thread set (not postValue): a follow-up
-        // ensureSessionId must observe the id as soon as the lock drops.
         withContext(Dispatchers.Main.immediate) { _currentSessionId.value = id }
         return id
     }
 
-    /**
-     * Retrieval injection (RAG): when this chat has READY documents, wrap
-     * the outgoing message with the top-scoring excerpts. Wire-only —
-     * uiState and Room keep the original text, and history replay resends
-     * originals (retrieval re-runs for every new turn instead). Any
-     * failure degrades to the plain message.
-     */
     private suspend fun buildWireContent(sessionId: String, userText: String): String {
         val enrichedPrompt = BuiltInOfflineTools.buildEnrichedPrompt(userText)
         val contextSize = _generationParams.value?.contextSize ?: 4096
@@ -1306,30 +970,18 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             val uiMessages = sessionStore.loadSessionMessages(sessionId) ?: return@launch
             val sessionEntity = sessionStore.getSession(sessionId)
 
-            // Pre-flight the saved chat against the AIDL payload cap
-            // BEFORE switching any UI state. If a persisted message
-            // (or the session's saved system prompt) is too large for
-            // the binder, refuse the swap entirely — keep the user on
-            // their current chat instead of half-loading a session
-            // whose generated output would silently come from the
-            // OLD session's KV cache.
             val newSystemPrompt = sessionEntity?.systemPrompt ?: ""
             if (!validateReplaySize(newSystemPrompt, uiMessages)) {
                 return@launch
             }
 
-            // Stop any active generation before swapping session state or
-            // replaying into the engine so stray tokens never collide.
             cancelAndJoinActiveGeneration()
             _isGenerating.value = false
 
             _currentSessionId.value = sessionId
 
-            // Drop the previous conversation's web_search references; the loaded
-            // session's own references (if any) are restored just below.
             toolRegistry.webLinkStore.clear()
 
-            // Restore generation params from session
             if (sessionEntity != null) {
                 val params = GenerationParams(
                     contextSize = sessionEntity.contextSize,
@@ -1343,9 +995,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 )
                 _generationParams.value = params
                 _systemPrompt.value = sessionEntity.systemPrompt
-                // Try to rehydrate the library id from the stored text so that
-                // "Update prompt" in the Generation Params sheet can target the
-                // same library entry when it still matches.
                 val stored = sessionEntity.systemPrompt
                 if (stored.isEmpty()) {
                     _systemPromptId.value = null
@@ -1354,15 +1003,12 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                     _systemPromptId.value = entity?.id
                 }
 
-                // Restore web_search link references saved with this conversation
-                // so the model can still web_fetch a previously-returned ref.
                 toolRegistry.webLinkStore.restore(
                     ConversationMetadata.parse(sessionEntity.metadata)
                         .getStringMap(ConversationMetadata.KEY_WEB_LINKS)
                 )
             }
 
-            // Show model hint if session used a different model
             if (sessionEntity != null &&
                 sessionEntity.modelFilename.isNotEmpty() &&
                 sessionEntity.modelFilename != _loadedModel.value?.filename
@@ -1374,9 +1020,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
 
             uiState.setMessages(uiMessages)
 
-            // Recreate native session with restored params and replay history.
-            // Pre-validation already happened at the top of this function
-            // (before any UI state mutation).
             if (runtime.model != null) {
                 val systemPrompt = _systemPrompt.value.orEmpty()
                 val params = _generationParams.value ?: GenerationParams()
@@ -1384,7 +1027,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
     private suspend fun resetActiveChatState() {
         cancelAndJoinActiveGeneration()
         _isGenerating.value = false
@@ -1393,10 +1035,8 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         _sessionModelHint.value = null
         _onlineAttachedFiles.value = emptyList()
         uiState.resetMessages()
-        // Fresh conversation starts with no web_search references.
         toolRegistry.webLinkStore.clear()
 
-        // Recreate native session with clean KV cache
         runtime.resetSessionDestroyFirst(
             _generationParams.value ?: GenerationParams(),
             _systemPrompt.value.orEmpty(),
@@ -1410,25 +1050,12 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Apply a system prompt to the current session. Recreates the native session
-     * so the new prompt takes effect, replays any existing messages, and bumps
-     * the library entry's `lastUsedAt` when [promptId] is non-null.
-     *
-     * The intended caller is the picker row on an empty conversation, but the
-     * method also supports mid-chat swaps (history replay handles it).
-     */
     @MainThread
     fun applySystemPrompt(promptId: String?, text: String) {
         val current = _systemPrompt.value.orEmpty()
         val currentId = _systemPromptId.value
         if (current == text && currentId == promptId) return
 
-        // Pre-validate BEFORE mutating any state. Without this, an
-        // oversized prompt would set _systemPrompt (UI shows the new
-        // prompt), destroy the old session, then throw inside
-        // createSession — leaving the user with an in-flight UI but
-        // a null llamaSession.
         val messages = uiState.messages.toList()
         if (!validateReplaySize(text, messages)) return
 
@@ -1442,7 +1069,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             )
         }
 
-        // Persist on the active session row if one exists.
         val sessionId = _currentSessionId.value
         if (sessionId != null) {
             viewModelScope.launch {
@@ -1450,7 +1076,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
 
-        // Bump per-model MRU for library-sourced picks.
         if (promptId != null) {
             val modelFilename = _loadedModel.value?.filename
             if (!modelFilename.isNullOrEmpty()) {
@@ -1460,9 +1085,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
 
-        // Recreate the native session so the prompt lands as message[0].
-        // Create-then-destroy with a defense-in-depth catch around create
-        // (on top of the validateReplaySize pre-check).
         if (runtime.model == null) return
         val params = _generationParams.value ?: GenerationParams()
         viewModelScope.launch {
@@ -1483,11 +1105,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     @MainThread
     fun clearSystemPrompt() = applySystemPrompt(null, "")
 
-    /**
-     * Overwrite the text of the library entry currently backing this session
-     * (if any) and apply the new text to the session. Used by the
-     * Generation Params "Update prompt" button.
-     */
     @MainThread
     fun updateLinkedSystemPrompt(text: String) {
         val trimmed = text.trim()
@@ -1502,10 +1119,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Persist a brand-new system prompt to the library and apply it to the
-     * current session.
-     */
     @MainThread
     fun createAndApplySystemPrompt(text: String) {
         val trimmed = text.trim()
@@ -1550,18 +1163,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         if (_onlineModeEnabled.value == true) {
             OnlineChatClient.cancelActiveRequest()
         }
-        if (activeImageModel != null) {
-            runCatching { StableDiffusionEngine.cancel() }
-            Snapshot.withMutableSnapshot {
-                val last = uiState.messages.lastOrNull()
-                if (last != null && last.author == "Assistant" && last.imageUri == null &&
-                    (last.content.startsWith("[[IMG_GEN]]") || last.content.startsWith("Preparing "))
-                ) {
-                    uiState.updateMessageContent(last.id, "ยกเลิกการสร้างรูปภาพแล้ว")
-                }
-            }
-            _isGenerating.value = false
-        }
         runtime.generatingJob?.cancel()
     }
 
@@ -1573,11 +1174,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         _visionModuleHint.value = null
     }
 
-    /**
-     * Start downloading the image module (mmproj) for the currently-hinted
-     * vision model. Vision activates the next time this model is loaded (the
-     * projector binds at load). No-op if storage isn't configured.
-     */
     @MainThread
     fun downloadVisionModule() {
         val model = _visionModuleHint.value ?: return
@@ -1590,12 +1186,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         DownloadRepository(app).startMmprojDownload(model, storageUri)
     }
 
-    /**
-     * Entry point from the attachment menu. Resolves the picked document's
-     * metadata, then either starts indexing right away or — when the
-     * embedding model isn't on disk yet — raises the download prompt with
-     * the document kept pending.
-     */
     fun attachDocument(uri: Uri) {
         if (_onlineModeEnabled.value == true) {
             viewModelScope.launch {
@@ -1635,9 +1225,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         val rag = ragRepository ?: return
         viewModelScope.launch {
             val doc = withContext(Dispatchers.IO) {
-                // Keep read access beyond this picker grant — indexing may
-                // start later (after the model download). Best-effort:
-                // some providers don't offer persistable grants.
                 try {
                     app.contentResolver.takePersistableUriPermission(
                         uri,
@@ -1670,8 +1257,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
-    /** Confirm on the embedding-model dialog: download, then auto-index. */
     @MainThread
     fun confirmEmbeddingModelDownload() {
         val pending = _embeddingModelPrompt.value ?: return
@@ -1703,8 +1288,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
 
     private suspend fun startIndexing(doc: PendingDocument) {
         val rag = ragRepository ?: return
-        // The rag_documents row references the session (FK), so a
-        // brand-new chat needs its session row created first.
         val sessionId = ensureSessionId(doc.displayName.take(50))
         rag.attachDocument(sessionId, doc.uri, doc.displayName, doc.mimeType, doc.sizeBytes)
     }
@@ -1753,19 +1336,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
             cancelAndJoinActiveGeneration()
             _isGenerating.postValue(false)
 
-            if (activeImageModel != null) {
-                activeImageModel = null
-                withContext(Dispatchers.IO) {
-                    runCatching { StableDiffusionEngine.unload() }
-                }
-            }
-
-            // Tear down native handles only when something is actually
-            // loaded — but always clear the user-visible LiveData state
-            // below. The failed-load case (e.g. RAM gate refused) leaves
-            // _loadedModel + _loadedModelStatus set with null native
-            // handles; without this, tapping Unload was a no-op for that
-            // path.
             if (runtime.hasNativeHandles()) {
                 runtime.unloadNative()
             }
@@ -1827,11 +1397,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Toggle a tool for the currently loaded model. This records a per-model
-     * override (which takes precedence over the global default set in
-     * Settings → Tools) so changing a tool here only affects this model.
-     */
     @MainThread
     fun setToolEnabled(toolName: String, enabled: Boolean) {
         toolRegistry.setToolEnabled(toolName, enabled)
@@ -1878,7 +1443,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         }
         _notice.value = "หยุดใช้งานโมเดลแล้ว"
     }
-
     @MainThread
     fun setOnlineModeEnabled(enabled: Boolean) {
         OnlineApiPrefsStore.setOnlineModeEnabled(app, enabled)
@@ -1984,7 +1548,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
         sb.toString().trim()
     }
 
-
     private fun maybeAttachZipFromAssistant(sessionId: String, messageId: Long, userText: String?) {
         val last = uiState.messages.lastOrNull() ?: return
         if (last.author != "Assistant") return
@@ -2040,8 +1603,6 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 enablePromptCaching = _onlinePromptCacheEnabled.value != false,
                 bypassCache = bypassCache,
                 onDelta = { partial ->
-                    // Approximate tokens so the bubble shows live stats like offline.
-                    // Thai/mixed text ≈ 0.4–0.6 tokens/char; use 0.45 as a stable estimate.
                     val approx = maxOf(1, (partial.length * 0.45f).toInt())
                     Snapshot.withMutableSnapshot {
                         uiState.updateLastMessage(

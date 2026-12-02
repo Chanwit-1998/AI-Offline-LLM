@@ -676,7 +676,6 @@ class ConversationFragment : Fragment() {
                                 WhatsNewText()
                             }
                         } else {
-                            var previewImageUri by remember { mutableStateOf<android.net.Uri?>(null) }
                             Messages(
                                 messages = messages,
                                 modifier = Modifier.fillMaxSize(),
@@ -718,19 +717,9 @@ class ConversationFragment : Fragment() {
                                 } else null,
                                 onBranch = if (currentSessionId != null) {
                                     { msg -> viewModel.branchFrom(msg.id) }
-                                } else null,
-                                onImageClick = { uri ->
-                                    previewImageUri = uri
-                                }
+                                } else null
                             )
-                            previewImageUri?.let { uri ->
-                                FullscreenImageViewerDialog(
-                                    imageUri = uri,
-                                    onDismiss = { previewImageUri = null }
-                                )
-                            }
                         }
-
                         ConversationBar(
                             modelInfo = modelInfo,
                             modelStatus = modelStatus,
@@ -1004,7 +993,6 @@ class ConversationFragment : Fragment() {
                         )
                     }
                 }
-
                 if (showPermanent) {
                     PermanentNavigationDrawer(
                         drawerContent = {
@@ -1151,7 +1139,7 @@ class ConversationFragment : Fragment() {
                                 viewModel.dictation.onMicPressed()
                                 viewLifecycleOwner.lifecycleScope.launch {
                                     if (viewModel.dictation.isModelAvailable()) startDictation()
-                                    else { viewModel.dictation.onMicReleased();  }
+                                    else { viewModel.dictation.onMicReleased(); }
                                 }
                             }
                         },
