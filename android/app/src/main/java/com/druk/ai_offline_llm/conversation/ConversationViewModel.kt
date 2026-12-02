@@ -95,9 +95,9 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
     private val _visionModuleHint = MutableLiveData<ModelInfo?>(null)
     private val _supportsVision = MutableLiveData(false)
     private val _supportsToolCalling = MutableLiveData(false)
-    private val _toolEnabledStates = MutableLiveData>(emptyMap())
+    private val _toolEnabledStates = MutableLiveData<Map<String, Boolean>>(emptyMap())
     val toolRegistry = ToolRegistry.createDefault(app)
-    val toolEnabledStates: LiveData> = _toolEnabledStates
+    val toolEnabledStates: LiveData<Map<String, Boolean>> = _toolEnabledStates
     private val _systemPrompt = MutableLiveData("")
     private val _systemPromptId = MutableLiveData<String?>(null)
 
