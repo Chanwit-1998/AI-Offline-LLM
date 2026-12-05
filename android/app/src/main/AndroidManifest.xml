@@ -11,6 +11,7 @@
     <!-- Voice dictation: audio is recorded to app-private storage and
          transcribed on device by the bundled speech model. Never uploaded. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Large-screen / Chromebook posture: app works without touch input and
          supports freeform window management. Keeping these as required="false"
          ensures Play Store still surfaces the app to phones. -->

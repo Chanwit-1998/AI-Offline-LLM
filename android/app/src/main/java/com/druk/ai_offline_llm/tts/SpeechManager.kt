@@ -134,6 +134,62 @@ class SpeechManager private constructor(context: Context) {
         _state.value = SpeechPlaybackState()
     }
 
+    fun enqueueStreamingSentence(key: String, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+
+        val current = _state.value
+        if (current.activeKey != key) {
+            stop()
+            _state.value = SpeechPlaybackState(
+                activeKey = key,
+                isGenerating = false,
+                isPlaying = true,
+                errorMessage = null
+            )
+        } else {
+            _state.value = current.copy(
+                isGenerating = false,
+                isPlaying = true,
+                errorMessage = null
+            )
+        }
+
+        ensureNativeTts()
+        if (nativeTtsReady && nativeTts != null) {
+            speakQueuedInternal(key, clean)
+        } else {
+            val prev = pendingNativeTask
+            pendingNativeTask = if (prev != null && prev.first == key) {
+                key to "${prev.second} $clean"
+            } else {
+                key to clean
+            }
+        }
+    }
+
+    private fun speakQueuedInternal(key: String, text: String) {
+        val tts = nativeTts ?: return
+        val processedText = if (prefs.systemTtsNaturalTone) {
+            enhanceThaiProsody(text)
+        } else {
+            text
+        }
+        val hasThai = processedText.any { ch -> ch in '\u0E00'..'\u0E7F' }
+        val targetLocale = if (hasThai) Locale("th", "TH") else Locale.getDefault()
+        configureNaturalSpeech(tts, targetLocale)
+
+        val chunks = splitSpeechChunks(processedText)
+        val params = Bundle()
+        chunks.forEachIndexed { index, chunk ->
+            val utteranceId = "${key}_stream_${index}_${UUID.randomUUID()}"
+            if (index == chunks.lastIndex) {
+                lastNativeUtteranceId = utteranceId
+            }
+            tts.speak(chunk, TextToSpeech.QUEUE_ADD, params, utteranceId)
+        }
+    }
+
     private fun ensureNativeTts() {
         if (nativeTts != null) return
         var engine: TextToSpeech? = null
