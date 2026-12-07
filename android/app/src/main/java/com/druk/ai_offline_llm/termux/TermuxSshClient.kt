@@ -61,8 +61,12 @@ class TermuxShellSession {
     private var outputStream: OutputStream? = null
     private var readerJob: Job? = null
 
-    private val _output = MutableStateFlow("")
-    val output: StateFlow<String> = _output.asStateFlow()
+    private var ptyCols = 60
+    private var ptyRows = 30
+    private val terminalBuffer = Vt100TerminalBuffer(ptyCols, ptyRows)
+
+    private val _snapshot = MutableStateFlow(terminalBuffer.snapshot())
+    val snapshot: StateFlow<TerminalSnapshot> = _snapshot.asStateFlow()
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -72,8 +76,6 @@ class TermuxShellSession {
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
-
-    private val ansiRegex = Regex("\u001B\\[[;?\\d]*[ -/]*[@-~]|\\r")
 
     suspend fun connect(
         host: String,
@@ -86,7 +88,8 @@ class TermuxShellSession {
         disconnect()
         _isConnecting.value = true
         _errorMessage.value = null
-        appendOutput("[Connecting to $username@$host:$port...]\n")
+        terminalBuffer.feed("[Connecting to $username@$host:$port...]\r\n")
+        _snapshot.value = terminalBuffer.snapshot()
 
         withContext(Dispatchers.IO) {
             try {
@@ -101,8 +104,8 @@ class TermuxShellSession {
                     connect(10000)
                 }
                 val ch = (s.openChannel("shell") as ChannelShell).apply {
-                    setPtyType("xterm")
-                    setPtySize(120, 40, 0, 0)
+                    setPtyType("xterm-256color")
+                    setPtySize(ptyCols, ptyRows, 0, 0)
                     connect(5000)
                 }
                 session = s
@@ -121,7 +124,8 @@ class TermuxShellSession {
                 _isConnecting.value = false
                 val msg = e.message ?: e.javaClass.simpleName
                 _errorMessage.value = msg
-                appendOutput("[Connection failed: $msg]\n")
+                terminalBuffer.feed("\r\n[Connection failed: $msg]\r\n")
+                _snapshot.value = terminalBuffer.snapshot()
             }
         }
     }
@@ -129,16 +133,14 @@ class TermuxShellSession {
     private fun startReading(inputStream: InputStream) {
         readerJob?.cancel()
         readerJob = scope.launch {
-            val buffer = ByteArray(4096)
+            val buffer = ByteArray(8192)
             try {
                 while (true) {
                     val bytesRead = inputStream.read(buffer)
                     if (bytesRead <= 0) break
                     val chunk = String(buffer, 0, bytesRead, Charsets.UTF_8)
-                    val cleaned = ansiRegex.replace(chunk, "")
-                    if (cleaned.isNotEmpty()) {
-                        appendOutput(cleaned)
-                    }
+                    terminalBuffer.feed(chunk)
+                    _snapshot.value = terminalBuffer.snapshot()
                 }
             } catch (_: Exception) {
                 // Stream closed on disconnect
@@ -148,20 +150,25 @@ class TermuxShellSession {
         }
     }
 
-    private fun appendOutput(text: String) {
-        val combined = _output.value + text
-        _output.value = if (combined.length > 24000) {
-            combined.takeLast(20000)
-        } else {
-            combined
+    fun resizePty(cols: Int, rows: Int) {
+        val c = cols.coerceIn(20, 240)
+        val r = rows.coerceIn(10, 120)
+        if (c == ptyCols && r == ptyRows) return
+        ptyCols = c
+        ptyRows = r
+        terminalBuffer.resize(c, r)
+        _snapshot.value = terminalBuffer.snapshot()
+        val ch = channel ?: return
+        scope.launch {
+            runCatching { ch.setPtySize(c, r, 0, 0) }
         }
     }
 
-    fun sendCommand(command: String) {
+    fun sendRaw(text: String) {
         val os = outputStream ?: return
         scope.launch {
             runCatching {
-                os.write((command + "\n").toByteArray(Charsets.UTF_8))
+                os.write(text.toByteArray(Charsets.UTF_8))
                 os.flush()
             }.onFailure { e ->
                 _errorMessage.value = e.message
@@ -170,18 +177,17 @@ class TermuxShellSession {
         }
     }
 
+    fun sendCommand(command: String) {
+        sendRaw(command + "\r")
+    }
+
     fun sendCtrlC() {
-        val os = outputStream ?: return
-        scope.launch {
-            runCatching {
-                os.write(3)
-                os.flush()
-            }
-        }
+        sendRaw("\u0003")
     }
 
     fun clearOutput() {
-        _output.value = ""
+        terminalBuffer.clear()
+        _snapshot.value = terminalBuffer.snapshot()
     }
 
     fun disconnect() {

@@ -3,30 +3,38 @@ package com.druk.ai_offline_llm.termux
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,21 +52,53 @@ fun TermuxFullScreenTerminal(
     val prefs = remember { TermuxPreferences(context) }
     val shell = remember { TermuxShellSession() }
     val scope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    val output by shell.output.collectAsState()
+    val snapshot by shell.snapshot.collectAsState()
     val isConnected by shell.isConnected.collectAsState()
     val isConnecting by shell.isConnecting.collectAsState()
-    val errorMessage by shell.errorMessage.collectAsState()
 
-    var inputField by remember { mutableStateOf(TextFieldValue("")) }
-    val commandHistory = remember { mutableStateListOf<String>() }
-    var historyIndex by remember { mutableStateOf(-1) }
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
 
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
     val focusRequester = remember { FocusRequester() }
+    val textMeasurer = rememberTextMeasurer()
+
+    val termStyle = remember {
+        TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+        )
+    }
+
+    val charMetrics = remember(textMeasurer, termStyle) {
+        val m = textMeasurer.measure("W", style = termStyle)
+        m.size.width.coerceAtLeast(1) to m.size.height.coerceAtLeast(1)
+    }
+
+    // Sentinel character for capturing soft-keyboard keystrokes in real-time
+    var keyCapture by remember { mutableStateOf(TextFieldValue(" ", selection = TextRange(1))) }
+
+    fun sendTypedText(raw: String) {
+        for (ch in raw) {
+            when {
+                ch == '\n' -> shell.sendRaw("\r")
+                ctrlActive && ch.lowercaseChar() in 'a'..'z' -> {
+                    val ctrlCode = (ch.lowercaseChar().code - 'a'.code + 1).toChar()
+                    shell.sendRaw(ctrlCode.toString())
+                    ctrlActive = false
+                }
+                altActive -> {
+                    shell.sendRaw("\u001B$ch")
+                    altActive = false
+                }
+                else -> shell.sendRaw(ch.toString())
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (prefs.isConfigured()) {
@@ -72,24 +112,16 @@ fun TermuxFullScreenTerminal(
         }
     }
 
-    LaunchedEffect(output) {
-        scrollState.animateScrollTo(scrollState.maxValue)
+    LaunchedEffect(snapshot.revision, snapshot.lines.size) {
+        if (snapshot.lines.isNotEmpty()) {
+            listState.scrollToItem(snapshot.lines.lastIndex)
+        }
     }
 
     DisposableEffect(Unit) {
         onDispose {
             shell.disconnect()
         }
-    }
-
-    fun submitCurrentCommand() {
-        val cmd = inputField.text
-        if (cmd.isNotBlank()) {
-            commandHistory.add(0, cmd)
-            historyIndex = -1
-        }
-        shell.sendCommand(cmd)
-        inputField = TextFieldValue("")
     }
 
     Dialog(
@@ -108,105 +140,115 @@ fun TermuxFullScreenTerminal(
                 .systemBarsPadding()
                 .imePadding()
         ) {
-            // Terminal output + inline prompt area
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                     ) {
                         focusRequester.requestFocus()
+                        keyboardController?.show()
                     }
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    if (!prefs.isConfigured()) {
-                        Text(
-                            text = "ยังไม่ได้ตั้งค่า SSH ของ Termux\nกดปุ่ม ≡ ด้านล่างแล้วเลือก \"ตั้งค่า SSH\" เพื่อเชื่อมต่อ (${prefs.host}:${prefs.port})",
-                            color = Color(0xFF9CA3AF),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    } else if (errorMessage != null) {
-                        Text(
-                            text = "[SSH Error] $errorMessage",
-                            color = Color(0xFFEF4444),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
+                val availWidthPx = constraints.maxWidth
+                val availHeightPx = constraints.maxHeight
+                val calcCols = (availWidthPx / charMetrics.first).coerceIn(24, 200)
+                val calcRows = (availHeightPx / charMetrics.second).coerceIn(12, 100)
 
-                    if (output.isNotBlank()) {
-                        SelectionContainer {
+                LaunchedEffect(calcCols, calcRows) {
+                    shell.resizePty(calcCols, calcRows)
+                }
+
+                // Invisible 1px TextField to capture soft-keyboard input byte-by-byte
+                BasicTextField(
+                    value = keyCapture,
+                    onValueChange = { newVal ->
+                        val t = newVal.text
+                        if (t.isEmpty()) {
+                            shell.sendRaw("\u007F") // Backspace
+                        } else if (t.length > 1) {
+                            sendTypedText(t.substring(1))
+                        }
+                        keyCapture = TextFieldValue(" ", selection = TextRange(1))
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Default,
+                    ),
+                    modifier = Modifier
+                        .size(1.dp)
+                        .alpha(0f)
+                        .focusRequester(focusRequester)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when (event.key) {
+                                    Key.Backspace -> {
+                                        shell.sendRaw("\u007F")
+                                        true
+                                    }
+                                    Key.Enter -> {
+                                        shell.sendRaw("\r")
+                                        true
+                                    }
+                                    Key.Tab -> {
+                                        shell.sendRaw("\t")
+                                        true
+                                    }
+                                    Key.Escape -> {
+                                        shell.sendRaw("\u001B")
+                                        true
+                                    }
+                                    Key.DirectionUp -> {
+                                        shell.sendRaw("\u001B[A")
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        shell.sendRaw("\u001B[B")
+                                        true
+                                    }
+                                    Key.DirectionRight -> {
+                                        shell.sendRaw("\u001B[C")
+                                        true
+                                    }
+                                    Key.DirectionLeft -> {
+                                        shell.sendRaw("\u001B[D")
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            } else false
+                        }
+                )
+
+                if (!prefs.isConfigured()) {
+                    Text(
+                        text = "ยังไม่ได้ตั้งค่า SSH ของ Termux\nกดปุ่ม ≡ ด้านล่างแล้วเลือก \"ตั้งค่า SSH\" เพื่อเชื่อมต่อ (${prefs.host}:${prefs.port})",
+                        color = Color(0xFF9CA3AF),
+                        style = termStyle,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        items(snapshot.lines) { line ->
                             Text(
-                                text = output,
-                                color = Color(0xFFE6EDF3),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
+                                text = line,
+                                style = termStyle,
+                                softWrap = false,
+                                maxLines = 1,
                             )
                         }
                     }
-
-                    // Active ~ $ prompt line
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "~ $ ",
-                            color = Color(0xFF4ADE80),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        BasicTextField(
-                            value = inputField,
-                            onValueChange = { newValue ->
-                                if (ctrlActive && newValue.text.length > inputField.text.length) {
-                                    val lastChar = newValue.text.lastOrNull()?.lowercaseChar()
-                                    if (lastChar == 'c') {
-                                        shell.sendCtrlC()
-                                        inputField = TextFieldValue("")
-                                        ctrlActive = false
-                                        return@BasicTextField
-                                    } else if (lastChar == 'l') {
-                                        shell.clearOutput()
-                                        ctrlActive = false
-                                        return@BasicTextField
-                                    }
-                                    ctrlActive = false
-                                }
-                                inputField = newValue
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(focusRequester),
-                            textStyle = TextStyle(
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp
-                            ),
-                            cursorBrush = SolidColor(Color.White),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = { submitCurrentCommand() }
-                            )
-                        )
-                    }
                 }
 
-                // Subtle connection status indicator + menu at top-right
+                // Subtle connection status + close button at top-right
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -287,7 +329,7 @@ fun TermuxFullScreenTerminal(
                 }
             }
 
-            // Termux Extra-Keys Bar (2 rows matching standard Termux layout)
+            // Termux Extra-Keys Bar
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -298,39 +340,31 @@ fun TermuxFullScreenTerminal(
                     ExtraKeyButton("ESC", modifier = Modifier.weight(1f)) {
                         ctrlActive = false
                         altActive = false
-                        inputField = TextFieldValue("")
+                        shell.sendRaw("\u001B")
                     }
                     ExtraKeyButton("≡", modifier = Modifier.weight(1f)) {
                         showMenu = true
                     }
                     ExtraKeyButton("↕", modifier = Modifier.weight(1f)) {
-                        scope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
                     }
                     ExtraKeyButton("HOME", modifier = Modifier.weight(1f)) {
-                        inputField = inputField.copy(selection = TextRange(0))
+                        shell.sendRaw("\u001B[H")
                     }
                     ExtraKeyButton("↑", modifier = Modifier.weight(1f)) {
-                        if (commandHistory.isNotEmpty()) {
-                            val nextIdx = (historyIndex + 1).coerceAtMost(commandHistory.lastIndex)
-                            historyIndex = nextIdx
-                            val hist = commandHistory[nextIdx]
-                            inputField = TextFieldValue(hist, selection = TextRange(hist.length))
-                        }
+                        shell.sendRaw("\u001B[A")
                     }
                     ExtraKeyButton("END", modifier = Modifier.weight(1f)) {
-                        inputField = inputField.copy(selection = TextRange(inputField.text.length))
+                        shell.sendRaw("\u001B[F")
                     }
                     ExtraKeyButton("PGUP", modifier = Modifier.weight(1f)) {
-                        scope.launch {
-                            scrollState.animateScrollTo((scrollState.value - 400).coerceAtLeast(0))
-                        }
+                        shell.sendRaw("\u001B[5~")
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth()) {
                     ExtraKeyButton("⇥", modifier = Modifier.weight(1f)) {
-                        val pos = inputField.selection.start.coerceIn(0, inputField.text.length)
-                        val updated = inputField.text.substring(0, pos) + "  " + inputField.text.substring(pos)
-                        inputField = TextFieldValue(updated, selection = TextRange(pos + 2))
+                        shell.sendRaw("\t")
                     }
                     ExtraKeyButton(
                         label = "CTRL",
@@ -347,27 +381,16 @@ fun TermuxFullScreenTerminal(
                         altActive = !altActive
                     }
                     ExtraKeyButton("←", modifier = Modifier.weight(1f)) {
-                        val pos = (inputField.selection.start - 1).coerceAtLeast(0)
-                        inputField = inputField.copy(selection = TextRange(pos))
+                        shell.sendRaw("\u001B[D")
                     }
                     ExtraKeyButton("↓", modifier = Modifier.weight(1f)) {
-                        if (historyIndex > 0) {
-                            historyIndex -= 1
-                            val hist = commandHistory[historyIndex]
-                            inputField = TextFieldValue(hist, selection = TextRange(hist.length))
-                        } else {
-                            historyIndex = -1
-                            inputField = TextFieldValue("")
-                        }
+                        shell.sendRaw("\u001B[B")
                     }
                     ExtraKeyButton("→", modifier = Modifier.weight(1f)) {
-                        val pos = (inputField.selection.start + 1).coerceAtMost(inputField.text.length)
-                        inputField = inputField.copy(selection = TextRange(pos))
+                        shell.sendRaw("\u001B[C")
                     }
                     ExtraKeyButton("PGDN", modifier = Modifier.weight(1f)) {
-                        scope.launch {
-                            scrollState.animateScrollTo((scrollState.value + 400).coerceAtMost(scrollState.maxValue))
-                        }
+                        shell.sendRaw("\u001B[6~")
                     }
                 }
             }
