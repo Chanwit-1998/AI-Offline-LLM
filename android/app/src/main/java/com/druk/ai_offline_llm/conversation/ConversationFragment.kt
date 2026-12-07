@@ -106,6 +106,8 @@ import androidx.lifecycle.lifecycleScope
 import com.druk.ai_offline_llm.cartridge.*
 
 import com.druk.ai_offline_llm.dictation.DictationState
+import com.druk.ai_offline_llm.termux.TermuxCommandRouter
+import com.druk.ai_offline_llm.termux.TermuxTerminalSheet
 import kotlinx.coroutines.launch
 
 class ConversationFragment : Fragment() {
@@ -306,6 +308,8 @@ class ConversationFragment : Fragment() {
                 mutableStateOf<com.druk.ai_offline_llm.data.RagDocumentEntity?>(null)
             }
             var showParamsSheet by remember { mutableStateOf(false) }
+            var showTermuxSheet by rememberSaveable { mutableStateOf(false) }
+            var termuxInitialCommand by rememberSaveable { mutableStateOf<String?>(null) }
 
             val dictationState by viewModel.dictation.state.observeAsState(DictationState.Idle)
             val micOn by viewModel.dictation.micOn.observeAsState(false)

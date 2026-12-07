@@ -381,6 +381,7 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.okhttp3)
+    implementation("com.github.mwiede:jsch:0.2.20")
     implementation(libs.jsoup)
     implementation("androidx.javascriptengine:javascriptengine:1.0.0-beta01")
     // PDF text extraction for document (RAG) attachments

@@ -73,6 +73,9 @@
         <action
             android:id="@+id/action_settings_to_language"
             app:destination="@id/nav_language" />
+        <action
+            android:id="@+id/action_settings_to_termux"
+            app:destination="@id/nav_termux" />
     </fragment>
 
     <fragment
