@@ -40,3 +40,7 @@
 
 # Keep Core
 -keep class com.druk.llamacpp.** { *; }
+# Keep JSch classes loaded dynamically via Class.forName
+-keep class com.jcraft.jsch.** { *; }
+-dontwarn com.jcraft.jsch.**
+-dontwarn org.ietf.jgss.**

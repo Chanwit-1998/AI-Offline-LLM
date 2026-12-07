@@ -885,14 +885,19 @@ class ConversationFragment : Fragment() {
                                 onVoiceModeClicked = { showVoiceMode = true },
                                 onTranscriptConsumed = { viewModel.dictation.consumeTranscript() },
                                 onMessageSent = { content ->
-                                    val imageUri = attachedImageUri.value
-                                    attachedImageUri.value = null
-                                    viewModel.addMessage(
-                                        Message("User", content),
-                                        imageUri = imageUri
-                                    )
-                                    clearPendingCapture()
-                                },
+                                    if (TermuxCommandRouter.isOpenTermuxCommand(content)) {
+                                        termuxInitialCommand = TermuxCommandRouter.extractInlineCommand(content)
+                                        showTermuxSheet = true
+                                    } else {
+                                        val imageUri = attachedImageUri.value
+                                        attachedImageUri.value = null
+                                        viewModel.addMessage(
+                                            Message("User", content),
+                                            imageUri = imageUri
+                                        )
+                                        clearPendingCapture()
+                                    },
+                                    }
                                 onCancelClicked = {
                                     viewModel.cancelGeneration()
                                 },
@@ -1156,6 +1161,23 @@ class ConversationFragment : Fragment() {
                         onSelectModelClicked = { showVoiceMode = false; viewModel.loadModelList() },
                         onClose = { viewModel.dictation.abandon(); showVoiceMode = false }
                     )
+                if (showTermuxSheet) {
+                    TermuxTerminalSheet(
+                        initialCommand = termuxInitialCommand,
+                        onOpenSettings = {
+                            if (findNavController().currentDestination?.id == R.id.nav_home) {
+                                findNavController().navigate(
+                                    R.id.action_home_to_settings,
+                                    bundleOf(SettingsFragment.ARG_OPEN_DETAIL to SettingsFragment.DETAIL_TERMUX)
+                                )
+                            }
+                        },
+                        onDismiss = {
+                            showTermuxSheet = false
+                            termuxInitialCommand = null
+                        },
+                    )
+                }
                 }
 
             }
