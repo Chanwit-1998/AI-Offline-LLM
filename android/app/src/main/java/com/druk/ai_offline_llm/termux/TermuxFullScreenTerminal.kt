@@ -61,12 +61,12 @@ fun TermuxFullScreenTerminal(
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        if (prefs.isConfigured) {
+        if (prefs.isConfigured()) {
             shell.connect(
-                host = prefs.sshHost,
-                port = prefs.sshPort,
-                username = prefs.sshUser,
-                password = prefs.sshPassword,
+                host = prefs.host,
+                port = prefs.port,
+                username = prefs.username,
+                password = prefs.password,
                 initialCommand = initialCommand,
             )
         }
@@ -126,9 +126,9 @@ fun TermuxFullScreenTerminal(
                         .verticalScroll(scrollState)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    if (!prefs.isConfigured) {
+                    if (!prefs.isConfigured()) {
                         Text(
-                            text = "ยังไม่ได้ตั้งค่า SSH ของ Termux\nกดปุ่ม ≡ ด้านล่างแล้วเลือก \"ตั้งค่า SSH\" เพื่อเชื่อมต่อ (${prefs.sshHost}:${prefs.sshPort})",
+                            text = "ยังไม่ได้ตั้งค่า SSH ของ Termux\nกดปุ่ม ≡ ด้านล่างแล้วเลือก \"ตั้งค่า SSH\" เพื่อเชื่อมต่อ (${prefs.host}:${prefs.port})",
                             color = Color(0xFF9CA3AF),
                             fontFamily = FontFamily.Monospace,
                             fontSize = 13.sp,
@@ -248,14 +248,14 @@ fun TermuxFullScreenTerminal(
                             text = { Text("เชื่อมต่อใหม่ (Reconnect)", color = Color.White) },
                             onClick = {
                                 showMenu = false
-                                if (prefs.isConfigured) {
+                                if (prefs.isConfigured()) {
                                     scope.launch {
                                         shell.disconnect()
                                         shell.connect(
-                                            host = prefs.sshHost,
-                                            port = prefs.sshPort,
-                                            username = prefs.sshUser,
-                                            password = prefs.sshPassword,
+                                            host = prefs.host,
+                                            port = prefs.port,
+                                            username = prefs.username,
+                                            password = prefs.password,
                                         )
                                     }
                                 }
