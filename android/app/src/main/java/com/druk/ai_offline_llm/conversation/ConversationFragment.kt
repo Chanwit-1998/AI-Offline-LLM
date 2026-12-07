@@ -107,7 +107,7 @@ import com.druk.ai_offline_llm.cartridge.*
 
 import com.druk.ai_offline_llm.dictation.DictationState
 import com.druk.ai_offline_llm.termux.TermuxCommandRouter
-import com.druk.ai_offline_llm.termux.TermuxTerminalSheet
+import com.druk.ai_offline_llm.termux.TermuxFullScreenTerminal
 import kotlinx.coroutines.launch
 
 class ConversationFragment : Fragment() {
@@ -1162,7 +1162,7 @@ class ConversationFragment : Fragment() {
                         onClose = { viewModel.dictation.abandon(); showVoiceMode = false }
                     )
                 if (showTermuxSheet) {
-                    TermuxTerminalSheet(
+                    TermuxFullScreenTerminal(
                         initialCommand = termuxInitialCommand,
                         onOpenSettings = {
                             if (findNavController().currentDestination?.id == R.id.nav_home) {

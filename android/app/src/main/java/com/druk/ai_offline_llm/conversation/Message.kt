@@ -146,7 +146,7 @@ private fun UserBubble(content: String, menuEnabled: Boolean, onEdit: (() -> Uni
     val haptics = LocalHapticFeedback.current
     Box {
         Surface(
-            color = MaterialTheme.colorScheme.primary,
+            color = Color(0xFFE5E7EB),
             shape = UserBubbleShape,
             modifier = Modifier
                 .clip(UserBubbleShape)
