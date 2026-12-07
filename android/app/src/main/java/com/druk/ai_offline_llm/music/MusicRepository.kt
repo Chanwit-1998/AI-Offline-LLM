@@ -55,7 +55,7 @@ object MusicRepository {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
         )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.MIME_TYPE} LIKE 'audio/%') AND ${MediaStore.Audio.Media.DURATION} >= 5000"
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         context.contentResolver.query(uri, projection, selection, null, sortOrder)?.use { cursor ->

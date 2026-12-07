@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,10 +208,9 @@ fun MusicTableCard(
                             modifier = Modifier.width(36.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            IconButton(
-                                onClick = { MusicPlayerController.togglePlay(context, track) },
+                            Box(
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (isPlaying) {
@@ -218,7 +218,9 @@ fun MusicTableCard(
                                         } else {
                                             MaterialTheme.colorScheme.surfaceVariant
                                         }
-                                    ),
+                                    )
+                                    .clickable { MusicPlayerController.togglePlay(context, track) },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,

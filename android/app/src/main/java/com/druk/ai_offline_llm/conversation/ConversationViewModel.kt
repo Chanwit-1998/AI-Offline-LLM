@@ -791,17 +791,11 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                     MusicRepository.searchTracks(app, musicIntent.query)
                 }
 
-                if (runtime.session == null) {
-                    val directReply = buildString {
-                        if (!musicIntent.wantsTable) {
-                            append("ในเครื่องมีเพลงทั้งหมด ${allTracks.size} เพลงครับ")
-                        } else if (musicIntent.query.isBlank()) {
-                            append("พบเพลงทั้งหมดในเครื่อง ${allTracks.size} เพลงครับ:\n")
-                            append(MusicRepository.buildMarker(""))
-                        } else {
-                            append("พบเพลงที่ตรงกับ \"${musicIntent.query}\" ทั้งหมด ${matchedTracks.size} เพลง (จากทั้งหมด ${allTracks.size} เพลงในเครื่อง) ครับ:\n")
-                            append(MusicRepository.buildMarker(musicIntent.query))
-                        }
+                if (true) {
+                    val directReply = if (!musicIntent.wantsTable) {
+                        "ในเครื่องมีเพลงทั้งหมด ${allTracks.size} เพลงครับ"
+                    } else {
+                        MusicRepository.buildMarker(musicIntent.query)
                     }
                     uiState.updateMessageContent(ourMessageId, directReply)
                     uiState.finalizeLastMessage()
