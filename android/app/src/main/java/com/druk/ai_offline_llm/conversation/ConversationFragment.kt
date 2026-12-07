@@ -896,8 +896,8 @@ class ConversationFragment : Fragment() {
                                             imageUri = imageUri
                                         )
                                         clearPendingCapture()
-                                    },
                                     }
+                                },
                                 onCancelClicked = {
                                     viewModel.cancelGeneration()
                                 },

@@ -25,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -160,9 +161,9 @@ private fun UserBubble(content: String, menuEnabled: Boolean, onEdit: (() -> Uni
                     }
                 )
         ) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
+            CompositionLocalProvider(LocalContentColor provides Color(0xFF111827)) {
                 Text(
-                    text = messageFormatter(text = content, primary = true),
+                    text = messageFormatter(text = content, primary = false),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
