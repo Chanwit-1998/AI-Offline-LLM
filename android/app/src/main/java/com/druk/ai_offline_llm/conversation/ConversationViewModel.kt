@@ -767,6 +767,59 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 false
             }
 
+            val musicIntent = MusicRepository.parseMusicIntent(message.content)
+            var effectiveSystemPrompt = _systemPrompt.value.orEmpty()
+
+            if (musicIntent != null) {
+                if (!MusicRepository.hasAudioPermission(app)) {
+                    uiState.updateMessageContent(
+                        ourMessageId,
+                        "กรุณากดอนุญาตการเข้าถึงไฟล์เสียงด้านล่าง เพื่อเช็กจำนวนและรายชื่อเพลงในเครื่องครับ\n" +
+                            MusicRepository.buildMarker(musicIntent.query),
+                    )
+                    uiState.finalizeLastMessage()
+                    _isGenerating.postValue(false)
+                    return@launch
+                }
+
+                val allTracks = MusicRepository.getAllTracks(app)
+                val matchedTracks = if (musicIntent.query.isBlank()) {
+                    allTracks
+                } else {
+                    MusicRepository.searchTracks(app, musicIntent.query)
+                }
+
+                if (runtime.session == null) {
+                    val directReply = buildString {
+                        if (!musicIntent.wantsTable) {
+                            append("ในเครื่องมีเพลงทั้งหมด ${allTracks.size} เพลงครับ")
+                        } else if (musicIntent.query.isBlank()) {
+                            append("พบเพลงทั้งหมดในเครื่อง ${allTracks.size} เพลงครับ:\n")
+                            append(MusicRepository.buildMarker(""))
+                        } else {
+                            append("พบเพลงที่ตรงกับ \"${musicIntent.query}\" ทั้งหมด ${matchedTracks.size} เพลง (จากทั้งหมด ${allTracks.size} เพลงในเครื่อง) ครับ:\n")
+                            append(MusicRepository.buildMarker(musicIntent.query))
+                        }
+                    }
+                    uiState.updateMessageContent(ourMessageId, directReply)
+                    uiState.finalizeLastMessage()
+                    _isGenerating.postValue(false)
+                    return@launch
+                }
+
+                effectiveSystemPrompt = buildString {
+                    if (effectiveSystemPrompt.isNotBlank()) {
+                        append(effectiveSystemPrompt)
+                        append("\n\n")
+                    }
+                    append("[ข้อมูลจริงจากเครื่องผู้ใช้ (MediaStore): ขณะนี้มีเพลงทั้งหมด ${allTracks.size} เพลง")
+                    if (musicIntent.query.isNotBlank()) {
+                        append(" และพบเพลงที่ตรงกับ \"${musicIntent.query}\" จำนวน ${matchedTracks.size} เพลง")
+                    }
+                    append(" จงตอบคำถามด้วยตัวเลขจริงนี้ให้กระชับเป็นภาษาไทย ห้ามคาดเดาตัวเลขเอง และห้ามพิมพ์รายชื่อเพลงเป็นตารางเอง]")
+                }
+            }
+
             generation.runTurn(
                 content = buildWireContent(sessionId, message.content),
                 enableThinking = enableThinking,
@@ -774,12 +827,23 @@ class ConversationViewModel(val app: Application) : AndroidViewModel(app) {
                 modelFilename = _loadedModel.value?.filename,
                 supportsToolCalling = _supportsToolCalling.value == true,
                 supportsThinking = _supportsThinking.value == true,
-                systemPrompt = _systemPrompt.value.orEmpty(),
+                systemPrompt = effectiveSystemPrompt,
                 messageId = ourMessageId,
                 sessionId = sessionId,
                 ourJob = ourJob,
                 hasActiveDocuments = hasDocs,
             )
+
+            if (musicIntent != null && musicIntent.wantsTable && ourJob?.isActive == true) {
+                val currentContent = uiState.messages.lastOrNull { it.id == ourMessageId }?.content.orEmpty()
+                if (MusicRepository.extractMarkerQuery(currentContent) == null) {
+                    val marker = MusicRepository.buildMarker(musicIntent.query)
+                    uiState.updateMessageContent(
+                        ourMessageId,
+                        if (currentContent.isBlank()) marker else "$currentContent\n$marker",
+                    )
+                }
+            }
         }
     }
 

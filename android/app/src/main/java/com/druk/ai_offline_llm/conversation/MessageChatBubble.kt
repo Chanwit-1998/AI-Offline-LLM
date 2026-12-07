@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.druk.ai_offline_llm.R
+import com.druk.ai_offline_llm.music.MusicRepository
 import com.druk.ai_offline_llm.tts.SpeechManager
 import java.io.File
 import kotlinx.coroutines.delay
@@ -132,6 +133,8 @@ fun ChatItemBubble(
     val isGenerating = !showActions
 
     val split = remember(message.content) { splitThinking(message.content) }
+    val musicQuery = remember(message.content) { MusicRepository.extractMarkerQuery(message.content) }
+    val cleanResponseContent = remember(split.responseContent) { MusicRepository.stripMarkers(split.responseContent) }
 
     Column {
         if (isWaitingForResponse) {
@@ -195,14 +198,14 @@ fun ChatItemBubble(
                     },
                     content = split.thinkingContent
                 )
-                if (split.responseContent.isNotEmpty()) {
+                if (cleanResponseContent.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
 
-            if (split.responseContent.isNotEmpty()) {
-                val blocks = remember(split.responseContent) {
-                    parseMarkdownBlocks(split.responseContent)
+            if (cleanResponseContent.isNotEmpty()) {
+                val blocks = remember(cleanResponseContent) {
+                    parseMarkdownBlocks(cleanResponseContent)
                 }
                 blocks.forEachIndexed { index, block ->
                     when (block) {
@@ -252,6 +255,9 @@ fun ChatItemBubble(
             }
             if (message.author.equals("Assistant", ignoreCase = true)) {
                 HtmlPreviewCard(content = message.content)
+                if (musicQuery != null) {
+                    MusicTableCard(query = musicQuery)
+                }
             }
             if (message.responseTokens + message.thinkingTokens > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -283,7 +289,7 @@ fun ChatItemBubble(
                     // 1. Copy full message
                     IconButton(
                         onClick = {
-                            clipboardManager.setText(AnnotatedString(stripThinkTags(message.content)))
+                            clipboardManager.setText(AnnotatedString(MusicRepository.stripMarkers(stripThinkTags(message.content))))
                         },
                         modifier = Modifier.size(38.dp)
                     ) {
@@ -303,7 +309,7 @@ fun ChatItemBubble(
                                 speechManager.stop()
                             } else {
                                 val textToRead = cleanTextForSpeech(
-                                    split.responseContent.ifBlank { stripThinkTags(message.content) }
+                                    cleanResponseContent.ifBlank { MusicRepository.stripMarkers(stripThinkTags(message.content)) }
                                 )
                                 if (textToRead.isNotBlank()) {
                                     triggeredSpeechHere = true
@@ -335,7 +341,7 @@ fun ChatItemBubble(
                         onClick = {
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, stripThinkTags(message.content))
+                                putExtra(Intent.EXTRA_TEXT, MusicRepository.stripMarkers(stripThinkTags(message.content)))
                             }
                             context.startActivity(Intent.createChooser(sendIntent, shareLabel))
                         },
