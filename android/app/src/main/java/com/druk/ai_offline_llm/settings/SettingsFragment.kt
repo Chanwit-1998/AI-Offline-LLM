@@ -166,7 +166,6 @@ class SettingsFragment : Fragment() {
         /** Optional nav argument: which detail to open on entry (e.g. "tools"). */
         const val ARG_OPEN_DETAIL = "open_detail"
         const val DETAIL_TOOLS = "tools"
-        const val DETAIL_TERMUX = "termux"
     }
 
     override fun onCreateView(
@@ -243,9 +242,6 @@ class SettingsFragment : Fragment() {
                     onAdvancedClick = {
                         findNavController().navigateFromSettings(R.id.action_settings_to_advanced)
                     },
-                    onTermuxClick = {
-                        findNavController().navigateFromSettings(R.id.action_settings_to_termux)
-                    },
                     onSendFeedbackClick = {
                         val email = getString(R.string.privacy_policy_contact_email)
                         val intent = Intent(Intent.ACTION_SENDTO).apply {
@@ -271,9 +267,6 @@ class SettingsFragment : Fragment() {
                     } else null,
                     advancedDetailContent = if (twoPane) {
                         { AdvancedDetailPane() }
-                    } else null,
-                    termuxDetailContent = if (twoPane) {
-                        { TermuxSettingsContent() }
                     } else null,
                     initialDetailKey = openDetail,
                     masterWidth = masterWidth,

@@ -61,7 +61,7 @@ import com.druk.ai_offline_llm.R
 import com.druk.ai_offline_llm.theme.PlaygroundTheme
 import java.util.Locale
 
-private enum class SettingsDetail { Models, Prompts, Language, Tools, SoundHaptic, Advanced, Termux, PrivacyPolicy, OpenSourceLicenses, Faq }
+private enum class SettingsDetail { Models, Prompts, Language, Tools, SoundHaptic, Advanced, PrivacyPolicy, OpenSourceLicenses, Faq }
 
 @Composable
 fun SettingsScreen(
@@ -75,7 +75,6 @@ fun SettingsScreen(
     onToolsClick: () -> Unit,
     onSoundHapticClick: () -> Unit,
     onAdvancedClick: () -> Unit,
-    onTermuxClick: () -> Unit = {},
     onSendFeedbackClick: () -> Unit,
     appVersion: String,
     modelsDetailContent: (@Composable () -> Unit)? = null,
@@ -84,7 +83,6 @@ fun SettingsScreen(
     toolsDetailContent: (@Composable () -> Unit)? = null,
     soundHapticDetailContent: (@Composable () -> Unit)? = null,
     advancedDetailContent: (@Composable () -> Unit)? = null,
-    termuxDetailContent: (@Composable () -> Unit)? = null,
     initialDetailKey: String? = null,
     masterWidth: androidx.compose.ui.unit.Dp = 320.dp,
     onCrashEngineClick: (() -> Unit)? = null,
@@ -96,7 +94,6 @@ fun SettingsScreen(
         mutableStateOf<SettingsDetail?>(
             when (initialDetailKey) {
                 "tools" -> SettingsDetail.Tools
-                "termux" -> SettingsDetail.Termux
                 else -> null
             }
         )
@@ -174,13 +171,6 @@ fun SettingsScreen(
                                 onAdvancedClick()
                             }
                         },
-                        onTermuxClick = {
-                            if (termuxDetailContent != null) {
-                                detail = SettingsDetail.Termux
-                            } else {
-                                onTermuxClick()
-                            }
-                        },
                         onPrivacyPolicyClick = { detail = SettingsDetail.PrivacyPolicy },
                         onOpenSourceLicensesClick = { detail = SettingsDetail.OpenSourceLicenses },
                         onFaqClick = { detail = SettingsDetail.Faq },
@@ -196,7 +186,6 @@ fun SettingsScreen(
                 SettingsDetail.Tools -> stringResource(R.string.tools)
                 SettingsDetail.SoundHaptic -> stringResource(R.string.sound_and_haptic)
                 SettingsDetail.Advanced -> stringResource(R.string.advanced)
-                SettingsDetail.Termux -> "Termux (SSH)"
                 SettingsDetail.PrivacyPolicy -> stringResource(R.string.privacy_policy)
                 SettingsDetail.OpenSourceLicenses -> "ใบอนุญาตโอเพนซอร์ส"
                 SettingsDetail.Faq -> stringResource(R.string.faq)
@@ -220,7 +209,6 @@ fun SettingsScreen(
                         SettingsDetail.Tools -> toolsDetailContent?.invoke()
                         SettingsDetail.SoundHaptic -> soundHapticDetailContent?.invoke()
                         SettingsDetail.Advanced -> advancedDetailContent?.invoke()
-                        SettingsDetail.Termux -> termuxDetailContent?.invoke()
                         SettingsDetail.PrivacyPolicy ->
                             PrivacyPolicyContent(onSendFeedbackClick = onSendFeedbackClick)
                         SettingsDetail.OpenSourceLicenses -> OpenSourceLicensesContent()
@@ -255,7 +243,6 @@ fun SettingsScreen(
                 onToolsClick = onToolsClick,
                 onSoundHapticClick = onSoundHapticClick,
                 onAdvancedClick = onAdvancedClick,
-                onTermuxClick = onTermuxClick,
                 onPrivacyPolicyClick = onPrivacyPolicyClick,
                 onOpenSourceLicensesClick = onOpenSourceLicensesClick,
                 onFaqClick = onFaqClick,
@@ -278,7 +265,6 @@ private fun SettingsList(
     onToolsClick: () -> Unit,
     onSoundHapticClick: () -> Unit,
     onAdvancedClick: () -> Unit,
-    onTermuxClick: () -> Unit = {},
     onPrivacyPolicyClick: () -> Unit,
     onOpenSourceLicensesClick: () -> Unit,
     onFaqClick: () -> Unit,
@@ -350,15 +336,6 @@ private fun SettingsList(
                 onClick = onLanguageClick
             )
             CardItemDivider()
-            SettingsRow(
-                icon = Icons.Outlined.Terminal,
-                title = "Termux (SSH)",
-                subtitle = if (isThai) "ตั้งค่าการเชื่อมต่อ SSH และ Terminal ในหน้าแชท" else "Configure SSH for in-chat Terminal",
-                selected = selectedDetail == SettingsDetail.Termux,
-                iconTint = usageBlueTint,
-                iconBgColor = usageBlueBg,
-                onClick = onTermuxClick
-            )
         }
 
         // 2. ข้อมูลและความช่วยเหลือ (Information & Help)

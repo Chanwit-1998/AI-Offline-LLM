@@ -73,9 +73,6 @@
         <action
             android:id="@+id/action_settings_to_language"
             app:destination="@id/nav_language" />
-        <action
-            android:id="@+id/action_settings_to_termux"
-            app:destination="@id/nav_termux" />
     </fragment>
 
     <fragment
@@ -135,10 +132,5 @@
         android:id="@+id/nav_language"
         android:name="com.druk.ai_offline_llm.settings.LanguageFragment"
         android:label="@string/language" />
-
-    <fragment
-        android:id="@+id/nav_termux"
-        android:name="com.druk.ai_offline_llm.settings.TermuxSettingsFragment"
-        android:label="Termux (SSH)" />
 
 </navigation>

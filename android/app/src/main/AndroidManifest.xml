@@ -27,7 +27,6 @@
          one still get the app. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
-        <package android:name="com.termux" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
     <application

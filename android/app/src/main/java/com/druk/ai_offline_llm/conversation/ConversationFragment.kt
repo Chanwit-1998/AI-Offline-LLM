@@ -106,8 +106,6 @@ import androidx.lifecycle.lifecycleScope
 import com.druk.ai_offline_llm.cartridge.*
 
 import com.druk.ai_offline_llm.dictation.DictationState
-import com.druk.ai_offline_llm.termux.TermuxCommandRouter
-import com.druk.ai_offline_llm.termux.TermuxFullScreenTerminal
 import kotlinx.coroutines.launch
 
 class ConversationFragment : Fragment() {
@@ -308,8 +306,6 @@ class ConversationFragment : Fragment() {
                 mutableStateOf<com.druk.ai_offline_llm.data.RagDocumentEntity?>(null)
             }
             var showParamsSheet by remember { mutableStateOf(false) }
-            var showTermuxSheet by rememberSaveable { mutableStateOf(false) }
-            var termuxInitialCommand by rememberSaveable { mutableStateOf<String?>(null) }
 
             val dictationState by viewModel.dictation.state.observeAsState(DictationState.Idle)
             val micOn by viewModel.dictation.micOn.observeAsState(false)
@@ -885,18 +881,14 @@ class ConversationFragment : Fragment() {
                                 onVoiceModeClicked = { showVoiceMode = true },
                                 onTranscriptConsumed = { viewModel.dictation.consumeTranscript() },
                                 onMessageSent = { content ->
-                                    if (TermuxCommandRouter.isOpenTermuxCommand(content)) {
-                                        termuxInitialCommand = TermuxCommandRouter.extractInlineCommand(content)
-                                        showTermuxSheet = true
-                                    } else {
-                                        val imageUri = attachedImageUri.value
-                                        attachedImageUri.value = null
-                                        viewModel.addMessage(
-                                            Message("User", content),
-                                            imageUri = imageUri
-                                        )
-                                        clearPendingCapture()
-                                    }
+                                    val imageUri = attachedImageUri.value
+                                    attachedImageUri.value = null
+                                    viewModel.addMessage(
+                                        Message("User", content),
+                                        imageUri = imageUri
+                                    )
+                                    clearPendingCapture()
+                                
                                 },
                                 onCancelClicked = {
                                     viewModel.cancelGeneration()
@@ -1161,22 +1153,7 @@ class ConversationFragment : Fragment() {
                         onSelectModelClicked = { showVoiceMode = false; viewModel.loadModelList() },
                         onClose = { viewModel.dictation.abandon(); showVoiceMode = false }
                     )
-                if (showTermuxSheet) {
-                    TermuxFullScreenTerminal(
-                        initialCommand = termuxInitialCommand,
-                        onOpenSettings = {
-                            if (findNavController().currentDestination?.id == R.id.nav_home) {
-                                findNavController().navigate(
-                                    R.id.action_home_to_settings,
-                                    bundleOf(SettingsFragment.ARG_OPEN_DETAIL to SettingsFragment.DETAIL_TERMUX)
-                                )
-                            }
                         },
-                        onDismiss = {
-                            showTermuxSheet = false
-                            termuxInitialCommand = null
-                        },
-                    )
                 }
                 }
 
