@@ -76,7 +76,6 @@ fun SettingsScreen(
     onSoundHapticClick: () -> Unit,
     onAdvancedClick: () -> Unit,
     onTermuxClick: () -> Unit = {},
-    onTermuxClick: () -> Unit = {},
     onSendFeedbackClick: () -> Unit,
     appVersion: String,
     modelsDetailContent: (@Composable () -> Unit)? = null,

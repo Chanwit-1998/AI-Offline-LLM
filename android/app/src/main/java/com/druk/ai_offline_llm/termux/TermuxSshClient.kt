@@ -73,7 +73,7 @@ class TermuxShellSession {
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    private val ansiRegex = Regex("\u001B\[[;?\d]*[ -/]*[@-~]|\r")
+    private val ansiRegex = Regex("\u001B\\[[;?\\d]*[ -/]*[@-~]|\\r")
 
     suspend fun connect(
         host: String,
