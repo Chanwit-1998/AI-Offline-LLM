@@ -205,11 +205,6 @@ class SettingsFragment : Fragment() {
                         if (!twoPane) {
                             findNavController().navigateFromSettings(R.id.action_settings_to_tools)
                         }
-                    } else if (openDetail == DETAIL_TERMUX) {
-                        arguments?.remove(ARG_OPEN_DETAIL)
-                        if (!twoPane) {
-                            findNavController().navigateFromSettings(R.id.action_settings_to_termux)
-                        }
                     }
                 }
 

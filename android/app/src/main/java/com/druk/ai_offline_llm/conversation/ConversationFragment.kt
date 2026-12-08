@@ -1153,8 +1153,6 @@ class ConversationFragment : Fragment() {
                         onSelectModelClicked = { showVoiceMode = false; viewModel.loadModelList() },
                         onClose = { viewModel.dictation.abandon(); showVoiceMode = false }
                     )
-                        },
-                }
                 }
 
             }
